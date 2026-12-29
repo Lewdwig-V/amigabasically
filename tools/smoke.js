@@ -132,14 +132,15 @@ const [dist, out, program] = process.argv.slice(2);
     assert(!await ramHas('KEPTMARK'), 'Start again kept the old session');
     assert.equal(await page.title(), 'AMOS Professional');
 
-    // An unaligned copy that overlaps itself: slow or smeared if the ROM or the Screen Copy patch is missing.
+    // What the newer ROM and the patches to AMOS are for: unaligned copies that overlap themselves, down and sideways, and Dir$.
     await page.keyboard.press('ArrowUp', { delay: 60 });
     await page.waitForTimeout(1500);
-    await type(page, 'Cls 0 : Ink 2 : Draw 3,0 To 203,100\nScreen Copy 0,3,0,303,180 To 0,10,8\nIf Point(110,58)=2 : Print "COP"+"IED" : End If\nWait Key\n');
+    await type(page, 'Cls 0 : Ink 2 : Draw 3,0 To 203,100\nScreen Copy 0,3,0,303,180 To 0,10,8\nScreen Copy 0,3,0,203,150 To 0,28,0\nIf Point(135,58)=2 : Print "COP"+"IED" : End If\nDir$="AMOSPro:Tutorial/"\nPrint "MO"+"VED"\nWait Key\n');
     await page.keyboard.press('F1', { delay: 60 });
     await page.waitForTimeout(5000);
     await shot('7-copied');
     assert(await ramHas('COPIED'), 'Screen Copy is slow or wrong');
+    assert(await ramHas('MOVED'), 'setting Dir$ failed');
 
     assert.deepEqual(outside, [], 'requests to other servers');
     assert.deepEqual(errors, [], 'page errors');
