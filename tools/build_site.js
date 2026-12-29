@@ -1,10 +1,10 @@
 // Assemble the static site: our page, the vAmigaWeb player, and AMOS booted and saved in two states.
-// usage: node tools/build_site.js VAMIGAWEB_DIR DISK.hdf LICENCES_DIR DIST
+// usage: node tools/build_site.js VAMIGAWEB_DIR AMOS_DIR DISK.hdf LICENCES_DIR DIST
 // VAMIGAWEB_DIR is a checkout of vAmigaWeb/vAmigaWeb.github.io. LICENCES_DIR holds AMOS.txt, vAmigaWeb.txt and AROS.txt.
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), assert = require('assert');
 const { execFileSync } = require('child_process');
 const { open, type } = require('./driver');
-const [site, disk, licences, dist] = process.argv.slice(2);
+const [site, amos, disk, licences, dist] = process.argv.slice(2);
 const BOOT_SECONDS = 60; // emulated; the editor is up after about 40
 const LOAD_BOX_SECONDS = 60; // emulated; AROS draws the Load box slowly
 
@@ -18,7 +18,12 @@ function copyEmulator(to, commit) {
   // Our page is the whole interface, so the emulator's own menu stays hidden.
   swap('end of head', /<\/head>/, '<style>#navbar,#button_show_menu{display:none!important}</style></head>');
   fs.writeFileSync(path.join(to, 'index.html'), html);
-  fs.appendFileSync(path.join(to, 'js/vAmiga_ui.js'), `
+  // It would run any script that another site sends it, on our origin.
+  const ui = path.join(to, 'js/vAmiga_ui.js'), listener = "window.addEventListener('message', event => {";
+  const code = fs.readFileSync(ui, 'utf8').split(listener);
+  assert.equal(code.length, 2, 'vAmigaWeb changed: message listener');
+  fs.writeFileSync(ui, code.join(listener + ' if (event.origin !== location.origin) return;'));
+  fs.appendFileSync(ui, `
 // amigabasically: tells the page around this frame that a saved state can be loaded
 message_handler_queue_worker = (handle => (msg, ...data) => {
     if (msg == "MSG_ROM_MISSING") window.emulatorReady = true;
@@ -71,7 +76,7 @@ async function saveStates() {
 }
 
 (async () => {
-  assert(dist, 'usage: node tools/build_site.js VAMIGAWEB_DIR DISK.hdf LICENCES_DIR DIST');
+  assert(dist, 'usage: node tools/build_site.js VAMIGAWEB_DIR AMOS_DIR DISK.hdf LICENCES_DIR DIST');
   assert(!fs.existsSync(dist), `${dist} already exists`);
   const states = await saveStates();
   const commit = execFileSync('git', ['-C', site, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
@@ -79,6 +84,10 @@ async function saveStates() {
   for (const f of ['index.html', 'state.js']) fs.copyFileSync(path.join(__dirname, '../web', f), path.join(dist, f));
   // Not named .gz: some hosts would decompress it on the way, and the page does that itself.
   for (const name in states) fs.writeFileSync(path.join(dist, name), zlib.gzipSync(states[name], { level: 9 }));
+  const library = path.join(__dirname, '../web/library.json');
+  for (const { file } of JSON.parse(fs.readFileSync(library)).flatMap(group => group.programs))
+    fs.cpSync(path.join(amos, file), path.join(dist, 'library', path.basename(file)), { errorOnExist: true, force: false });
+  fs.copyFileSync(library, path.join(dist, 'library/index.json'));
   fs.cpSync(path.join(__dirname, '../web/licences'), path.join(dist, 'licences'), { recursive: true });
   for (const f of ['AMOS.txt', 'vAmigaWeb.txt', 'AROS.txt']) fs.copyFileSync(path.join(licences, f), path.join(dist, 'licences', f));
   fs.copyFileSync(path.join(__dirname, '../LICENSE'), path.join(dist, 'licences/amigabasically.txt'));

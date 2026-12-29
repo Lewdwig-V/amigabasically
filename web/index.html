@@ -17,28 +17,41 @@
   .dropping main::after { content: 'Drop your .AMOS program here'; position: absolute; inset: 0; display: grid; place-content: center; background: #033d; color: #ff5; font-size: 1.5rem; pointer-events: none; }
   footer { display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: center; justify-content: center; padding: .4rem .8rem; background: #033; font-size: .8rem; }
   footer p { margin: 0; }
+  [aria-pressed=true] { background: #ff5; color: #000; }
   #note { color: #ff5; }
   #note:empty, #kept:empty { display: none; }
   a { color: #ff5; }
+  @media (pointer: coarse) { button { min-height: 2.5rem; } button span { display: none; } }
+  dialog { max-width: 44rem; background: #033; color: #9cc; border: 1px solid #9cc; }
+  dialog::backdrop { background: #000a; }
+  dialog h2 { margin: 1rem 0 .3rem; font-size: 1rem; }
+  dialog ul { margin: 0; padding: 0; list-style: none; }
 </style>
 <main>
   <iframe id="amiga" title="AMOS Professional running on an emulated Amiga" allow="autoplay; gamepad; fullscreen"></iframe>
   <p id="status" role="status">Starting AMOS Professional…</p>
 </main>
 <footer>
-  <button id="open" disabled>Open a program… (Ctrl+O)</button>
+  <button id="open" disabled>Open a program… <span>(Ctrl+O)</span></button>
   <input id="file" type="file" hidden>
-  <button id="download" disabled>Download program (Ctrl+S)</button>
+  <button id="examples" disabled>Examples and games <span>(Ctrl+E)</span></button>
+  <button id="run" disabled>Run <span>(F1)</span></button>
+  <button id="joystick" aria-pressed="false" disabled>Joystick <span>(Ctrl+J)</span></button>
+  <button id="download" disabled>Download program <span>(Ctrl+D)</span></button>
   <button id="again" disabled>Start again</button>
   <p id="kept"></p>
   <p id="note" role="alert"></p>
   <p>AMOS Professional © 1992 Europress Software, © 2020 François Lionet · <a href="licences/">Licences and source</a></p>
 </footer>
+<dialog id="library" aria-label="Examples and games">
+  <form method="dialog"><button>Close</button></form>
+</dialog>
 <noscript>This page needs JavaScript.</noscript>
 <script type="module">
 import { checkProgram, hasFile, insertProgram, readProgram } from './state.js';
 const $ = id => document.getElementById(id);
 const status = $('status'), frame = $('amiga');
+const touch = matchMedia('(pointer: coarse)').matches; // a phone or tablet
 
 async function download(name) {
   const r = await fetch(name);
@@ -91,13 +104,15 @@ try {
   });
   // The saved state holds the ROM, so the emulator is told to wait instead of asking for one.
   frame.src = 'emulator/index.html#' + encodeURIComponent(JSON.stringify(
-    { wait_for_kickstart_injection: true, dialog_on_missing_roms: false, navbar: false, mouse: true }));
+    { touch, wait_for_kickstart_injection: true, dialog_on_missing_roms: false, navbar: false, mouse: true }));
 
   let [start, amiga] = await Promise.all([firstState, emulator]);
   const version = amiga.emulatorVersion;
+  let lost = ''; // stays in the note until a program is open
   if (start.version && start.version !== version) { // a saved state only loads in the emulator that made it
     start = await newSession();
-    $('note').textContent = 'Your last session was made with an older version of this page and cannot be reopened.';
+    lost = 'Your last session was made with an older version of this page and cannot be reopened. ';
+    $('note').textContent = lost;
   }
   let stopped = false, due, keeping = Promise.resolve();
   // Before the session is loaded, so that a broken one can always be got rid of.
@@ -110,7 +125,7 @@ try {
       await keeping;
       await (await store()).delete('session');
     } catch (e) { console.error(e); } // no storage, so nothing was kept
-    location.reload();
+    location.href = location.pathname; // without the link, which would open its program again
   };
 
   const restore = bytes => amiga.wasm_loadfile('amos.vasnap', new amiga.Uint8Array(bytes));
@@ -131,19 +146,23 @@ try {
   const modifiers = ['Control', 'Shift', 'Alt', 'Meta'];
   let typed = false, name;
   const setName = to => { name = to; document.title = `${name} · AMOS Professional`; };
+  const joystick = () => amiga.port2 !== 'none';
+  let link; // where the program came from, if it was a link
   if (start.version) { // the visitor's own session
     titleBox.abort();
-    ({ typed } = start);
+    ({ typed, link } = start);
     if (start.name) setName(start.name);
   }
   amiga.document.addEventListener('keydown', e => {
     titleBox.abort();
-    if (!modifiers.includes(e.key)) typed = true;
+    // Running a program and moving about change nothing in it.
+    if (![...modifiers, 'F1', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && !(joystick() && e.key === ' ')) typed = true;
   });
   // The emulator takes every key, Tab included, so the buttons need shortcuts of their own.
+  // AMOS itself uses Ctrl with A, B, C, F, K, M, P, Q, S, U and Y.
   // On this page too, for when a button has the focus.
   for (const doc of [amiga.document, document]) doc.addEventListener('keydown', e => {
-    const button = e.ctrlKey && !e.shiftKey && { o: 'file', s: 'download' }[e.key.toLowerCase()];
+    const button = e.ctrlKey && !e.shiftKey && { o: 'file', e: 'examples', j: 'joystick', d: 'download' }[e.key.toLowerCase()];
     if (!button) return;
     e.preventDefault();
     e.stopPropagation();
@@ -152,7 +171,7 @@ try {
   }, true);
 
   // Browsers allow sound only after a click or key press. Connecting again does nothing.
-  for (const type of ['click', 'keydown'])
+  for (const type of ['click', 'keydown', 'pointerup']) // the touch joystick swallows clicks
     amiga.document.addEventListener(type, () => amiga.connect_audio_processor().catch(console.error));
 
   let changes = 0, kept = 0, waitingSince, busy = false;
@@ -167,7 +186,7 @@ try {
     waitingSince = undefined;
     if (stopped) return;
     if (frame.inert) { due = setTimeout(keep, 1000); return; } // AMOS is saving a program
-    const bytes = snapshot(), about = { version, typed, name }, upTo = changes;
+    const bytes = snapshot(), about = { version, typed, name, link }, upTo = changes;
     keeping = keeping.then(() => stopped || writeSession(bytes, about)).then(
       () => { kept = upTo; $('kept').textContent = 'Your session is kept in this browser.'; },
       e => { $('kept').textContent = 'Your session could not be kept in this browser.'; console.error(e); });
@@ -194,13 +213,20 @@ try {
   });
   // The page never sees a key come up once it has lost the focus, so AMOS would think it is still held,
   // also in the kept session: Ctrl+W closes the tab with Ctrl down.
-  const releaseKeys = () => { for (let key = 0; key < 0x68; key++) amiga.Module._wasm_key(key, 0); };
+  function releaseKeys() {
+    for (let key = 0; key < 0x68; key++) amiga.Module._wasm_key(key, 0);
+    for (const part of ['X', 'Y', 'FIRE']) amiga.emit_joystick_cmd(`2RELEASE_${part}`);
+  }
   amiga.addEventListener('blur', () => { if (!frame.inert) releaseKeys(); }); // the page itself presses keys then
   document.addEventListener('visibilitychange', () => {
     if (frame.inert || !document.hidden || !(changes || start.version)) return; // a program in a reopened session runs on without input
     releaseKeys();
     keep();
   });
+
+  // The address names the program that is open, so it can be shared and reloading keeps the session.
+  const addressOf = link => '?open=' + encodeURIComponent(link).replaceAll('%2F', '/');
+  const showLink = () => history.replaceState(null, '', link ? addressOf(link) : location.pathname);
 
   async function openProgram(file) {
     if (!file) return;
@@ -215,21 +241,37 @@ try {
       insertProgram(state, program);
       $('note').textContent = '';
       // Asked last, so that nothing typed during the download is lost unasked.
-      if (typed && !confirm(`Open ${file.name}? What you typed in AMOS will be lost.`)) return;
+      if (typed && !confirm(`Open ${file.name}? What you typed in AMOS will be lost.`)) { showLink(); return; }
       titleBox.abort();
       restore(state); // AMOS as it was with Program.AMOS typed into its Load box
       press(0x44); // Return
       typed = false;
       setName(file.name);
+      link = file.link;
+      showLink();
+      $('note').textContent = lost;
+      lost = '';
+      if (link) $('note').textContent += touch ? `Touch Run to start. ${touchHelp()}` : 'F1 runs the program. Ctrl+C stops it.';
       keepSoon();
     } catch (e) {
-      $('note').textContent = e.message;
+      $('note').textContent = lost + e.message;
+      if (name || typed) showLink(); // otherwise reloading tries the link again
       console.error(e);
     } finally {
       busy = false;
       frame.focus();
+      openEarly();
     }
-    openEarly();
+  }
+  // A link is the address of an AMOS program, relative to this page or on a site that lets other sites read it.
+  function openLink(link) {
+    let name = link.split(/[?#]/)[0].split('/').pop() || 'Program.AMOS';
+    try { name = decodeURIComponent(name); } catch {} // a stray % in the name
+    openProgram({ name, link, async arrayBuffer() {
+      const r = await fetch(link).catch(console.error);
+      if (!r?.ok) throw new Error(`Could not download ${name}${r ? ` (${r.status})` : ''}. The link may be wrong, or its site may not allow this.`);
+      return r.arrayBuffer();
+    } });
   }
   function openEarly() { // a file that came while the page was busy
     const file = early;
@@ -300,11 +342,76 @@ try {
   $('open').disabled = false;
   $('open').onclick = () => $('file').click();
   $('file').onchange = e => { open(e.target.files[0]); e.target.value = ''; };
+  const plugIn = (port, what) => { // through the emulator's own hidden menu
+    const menu = amiga.document.getElementById(port);
+    menu.value = what;
+    menu.onchange();
+  };
+  const touchHelp = () => joystick() ? 'Joystick: slide on the left half to move, touch the right half to fire.'
+    : 'Mouse: slide on the left half to move, touch the lower right to click, the upper right for the right button.';
+  if (touch) {
+    amiga.left_handed = false; // the emulator starts with the halves swapped
+    $('note').textContent = lost + touchHelp();
+    // The emulator only knows touches that end; one that the system cancels would stay held.
+    amiga.document.addEventListener('touchcancel', e => e.target.dispatchEvent(
+      new amiga.TouchEvent('touchend', { bubbles: true, cancelable: true, changedTouches: [...e.changedTouches] })));
+  }
+  $('run').onclick = () => {
+    if (busy) return;
+    press(0x50); // F1
+    keepSoon();
+    amiga.connect_audio_processor().catch(console.error);
+    frame.focus();
+  };
+  $('run').disabled = false;
+  $('joystick').onclick = () => {
+    if (frame.inert) return; // AMOS is saving a program
+    releaseKeys();
+    const on = !joystick();
+    // Both ports share the touch screen, so there the joystick takes the place of the mouse.
+    if (on) plugIn('port2', touch ? 'touch' : 'keys');
+    else { plugIn('port2', 'none'); if (touch) plugIn('port1', 'mouse touchpad'); }
+    $('joystick').setAttribute('aria-pressed', on);
+    $('note').textContent = touch ? touchHelp() : on ? 'The arrow keys move and Space fires.' : '';
+    frame.focus();
+  };
+  $('joystick').disabled = false;
+  $('examples').onclick = () => {
+    amiga.document.exitPointerLock();
+    if (!$('library').open) $('library').showModal();
+  };
+  $('library').onclose = () => frame.focus();
   open = openProgram;
   acceptDrops(amiga.document);
   document.body.classList.add('ready');
   frame.focus();
-  openEarly();
+  const wanted = new URLSearchParams(location.search).get('open');
+  if (early || !wanted || wanted === link) openEarly();
+  else openLink(wanted);
+
+  try {
+    const groups = await (await fetch('library/index.json')).json();
+    for (const { title, programs } of groups) {
+      const heading = document.createElement('h2'), list = document.createElement('ul');
+      heading.textContent = title;
+      for (const { file, name, about } of programs) {
+        const item = document.createElement('li'), a = document.createElement('a');
+        const address = `library/${file.split('/').pop()}`;
+        a.textContent = name;
+        a.href = addressOf(address);
+        a.onclick = e => {
+          if (e.ctrlKey || e.metaKey || e.shiftKey) return; // a new tab
+          e.preventDefault();
+          $('library').close();
+          openLink(address);
+        };
+        item.append(a, ` ${about}`);
+        list.append(item);
+      }
+      $('library').append(heading, list);
+    }
+    $('examples').disabled = false;
+  } catch (e) { console.error(e); } // AMOS works without the library
 } catch (e) {
   status.textContent = e.message;
   console.error(e);

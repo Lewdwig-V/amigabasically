@@ -1,0 +1,24 @@
+[
+  { "title": "Games", "programs": [
+    { "file": "Productivity2/Wonderland/Wonderland.AMOS", "name": "Dithell's Wonderland", "about": "A platform game with its own level editor. Joystick." },
+    { "file": "Tutorial/Tutorials/AMAL/AMAL_7.AMOS", "name": "Canary Open Season", "about": "Target practice. Mouse." },
+    { "file": "Tutorial/Tutorials/AMAL/AMAL_3.AMOS", "name": "Avoid the red balls", "about": "A very small game. Mouse." }
+  ] },
+  { "title": "Effects", "programs": [
+    { "file": "Tutorial/Tutorials/Multi_Rainbows.AMOS", "name": "Multi rainbows", "about": "Hundreds of colours on one screen. Click to see them." },
+    { "file": "Tutorial/Tutorials/AMAL/AMAL_4.AMOS", "name": "Starfield", "about": "Stars and a scrolling copper bar." },
+    { "file": "Tutorial/Tutorials/AMAL/AMAL_6.AMOS", "name": "Migration time", "about": "Add more and more birds with the mouse." },
+    { "file": "Productivity2/Procedures/Screen_FX/_3D_Landscape.AMOS", "name": "3D landscape", "about": "Blocks rolling past. Starts after about 15 seconds." },
+    { "file": "Productivity2/Procedures/Screen_FX/_3D_Scroller.AMOS", "name": "3D scroller", "about": "The same blocks spelling out a message. Starts after about 15 seconds." },
+    { "file": "Productivity2/Procedures/Graphics/_Splines.AMOS", "name": "Splines", "about": "Curves drawn from a few points." },
+    { "file": "Productivity2/Procedures/Fractals/_OLSys_Plant_Fractals.AMOS", "name": "Plant fractals", "about": "Plants that grow from a few rules." }
+  ] },
+  { "title": "Learn AMOS", "programs": [
+    { "file": "Tutorial/Tutorials/AMAL/AMAL_1.AMOS", "name": "AMAL, part 1", "about": "Movement that carries on by itself." },
+    { "file": "Tutorial/Tutorials/Sprites_v_Bobs.AMOS", "name": "Sprites or bobs", "about": "The two kinds of moving object, side by side." },
+    { "file": "Tutorial/Tutorials/Computed_Sprites.AMOS", "name": "Computed sprites", "about": "A screen full of invaders." },
+    { "file": "Tutorial/Tutorials/Collision_Detection.AMOS", "name": "Collision detection", "about": "Three small bat and ball games." },
+    { "file": "Tutorial/Tutorials/Procedures_2.AMOS", "name": "Procedures, part 2", "about": "A small paint program." },
+    { "file": "Tutorial/Tutorials/Interface/Full_Example.AMOS", "name": "Sound explorer", "about": "Buttons, sliders and a piano." }
+  ] }
+]
