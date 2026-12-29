@@ -1,11 +1,12 @@
-// Assemble the static site: our page, the vAmigaWeb player, and AMOS booted and saved at its title box.
+// Assemble the static site: our page, the vAmigaWeb player, and AMOS booted and saved in two states.
 // usage: node tools/build_site.js VAMIGAWEB_DIR DISK.hdf LICENCES_DIR DIST
 // VAMIGAWEB_DIR is a checkout of vAmigaWeb/vAmigaWeb.github.io. LICENCES_DIR holds AMOS.txt, vAmigaWeb.txt and AROS.txt.
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), assert = require('assert');
 const { execFileSync } = require('child_process');
-const { open } = require('./driver');
+const { open, type } = require('./driver');
 const [site, disk, licences, dist] = process.argv.slice(2);
 const BOOT_SECONDS = 60; // emulated; the editor is up after about 40
+const LOAD_BOX_SECONDS = 60; // emulated; AROS draws the Load box slowly
 
 function copyEmulator(to) {
   for (const f of ['css', 'img', 'js', 'sounds', 'manifest.json', 'vAmiga.js', 'vAmiga.wasm']) fs.cpSync(path.join(site, f), path.join(to, f), { recursive: true });
@@ -26,38 +27,59 @@ message_handler_queue_worker = (handle => (msg, ...data) => {
 `);
 }
 
-async function saveState() {
+// Two states: AMOS at its title box, and AMOS with "Program.AMOS" typed into its Load box, one Return from loading it.
+async function saveStates() {
   const { page, base, close } = await open(site);
+  // Emulated seconds, run as fast as the computer allows.
+  const run = seconds => page.evaluate(async seconds => {
+    const now = () => Number(Module._wasm_get_cpu_cycles()) / 7093790;
+    const end = now() + seconds;
+    Module._wasm_set_manual_warp(1);
+    while (now() < end) await new Promise(r => setTimeout(r, 50));
+    Module._wasm_set_manual_warp(0);
+  }, seconds);
+  const save = async () => Buffer.from(await page.evaluate(() => {
+    const j = JSON.parse(wasm_take_user_snapshot());
+    const u = new Uint8Array(Module.HEAPU8.buffer, j.address, j.size);
+    let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192));
+    wasm_delete_user_snapshot();
+    return btoa(s);
+  }), 'base64');
   try {
     await page.goto(base + '#' + encodeURIComponent('{"AROS":true,"navbar":false,"dialog_on_missing_roms":false}'));
     await page.waitForFunction(() => typeof required_roms_loaded !== 'undefined' && required_roms_loaded);
     await page.waitForTimeout(1500);
-    return Buffer.from(await page.evaluate(async ([hdf, seconds]) => {
-      wasm_loadfile('amos.hdf', Uint8Array.from(atob(hdf), c => c.charCodeAt(0)));
-      const now = () => Number(Module._wasm_get_cpu_cycles()) / 7093790;
-      const end = now() + seconds;
-      Module._wasm_set_manual_warp(1);
-      while (now() < end) await new Promise(r => setTimeout(r, 50));
-      Module._wasm_set_manual_warp(0);
-      const j = JSON.parse(wasm_take_user_snapshot());
-      const u = new Uint8Array(Module.HEAPU8.buffer, j.address, j.size);
-      let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192));
-      wasm_delete_user_snapshot();
-      return btoa(s);
-    }, [fs.readFileSync(disk).toString('base64'), BOOT_SECONDS]), 'base64');
+    await page.evaluate(hdf => wasm_loadfile('amos.hdf', Uint8Array.from(atob(hdf), c => c.charCodeAt(0))), fs.readFileSync(disk).toString('base64'));
+    await run(BOOT_SECONDS);
+    const editor = await save();
+
+    await page.keyboard.press('ArrowUp', { delay: 80 }); // closes the title box
+    await run(5);
+    await page.evaluate(async () => { // Amiga+L, by raw key code because browsers keep that key to themselves
+      const wait = () => new Promise(r => setTimeout(r, 80));
+      for (const [key, down] of [[0x66, 1], [0x28, 1], [0x28, 0], [0x66, 0]]) { Module._wasm_key(key, down); await wait(); }
+    });
+    await run(LOAD_BOX_SECONDS);
+    await type(page, 'Program.AMOS');
+    await run(2);
+    const load = await save();
+    const stamps = load.toString('latin1').split('AMOSDROP').length - 1;
+    assert.equal(stamps, 4096, 'the placeholder blocks must each be in the state exactly once');
+    return { 'state.bin': editor, 'load.bin': load };
   } finally { await close(); }
 }
 
 (async () => {
   assert(dist, 'usage: node tools/build_site.js VAMIGAWEB_DIR DISK.hdf LICENCES_DIR DIST');
   assert(!fs.existsSync(dist), `${dist} already exists`);
-  const state = await saveState();
+  const states = await saveStates();
   copyEmulator(path.join(dist, 'emulator'));
-  fs.copyFileSync(path.join(__dirname, '../web/index.html'), path.join(dist, 'index.html'));
+  for (const f of ['index.html', 'state.js']) fs.copyFileSync(path.join(__dirname, '../web', f), path.join(dist, f));
   // Not named .gz: some hosts would decompress it on the way, and the page does that itself.
-  fs.writeFileSync(path.join(dist, 'state.bin'), zlib.gzipSync(state, { level: 9 }));
+  for (const name in states) fs.writeFileSync(path.join(dist, name), zlib.gzipSync(states[name], { level: 9 }));
   fs.cpSync(path.join(__dirname, '../web/licences'), path.join(dist, 'licences'), { recursive: true });
   for (const f of ['AMOS.txt', 'vAmigaWeb.txt', 'AROS.txt']) fs.copyFileSync(path.join(licences, f), path.join(dist, 'licences', f));
+  fs.copyFileSync(path.join(__dirname, '../LICENSE'), path.join(dist, 'licences/amigabasically.txt'));
   const commit = execFileSync('git', ['-C', site, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   fs.writeFileSync(path.join(dist, 'licences/versions.txt'), `vAmigaWeb.github.io ${commit}\n`);
   console.log('built', dist);

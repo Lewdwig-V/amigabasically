@@ -1,11 +1,11 @@
-// Use the built site as a visitor would: open it, click, type a program, run it, hear it.
-// usage: node tools/smoke.js DIST OUT_DIR   (screenshots go to OUT_DIR)
+// Use the built site as a visitor would: open it, click, type a program, run it, hear it, open a file.
+// usage: node tools/smoke.js DIST OUT_DIR PROGRAM.AMOS   (screenshots go to OUT_DIR)
 const fs = require('fs'), path = require('path'), assert = require('assert');
-const { open } = require('./driver');
-const [dist, out] = process.argv.slice(2);
+const { open, type } = require('./driver');
+const [dist, out, program] = process.argv.slice(2);
 
 (async () => {
-  assert(out, 'usage: node tools/smoke.js DIST OUT_DIR');
+  assert(program, 'usage: node tools/smoke.js DIST OUT_DIR PROGRAM.AMOS');
   fs.mkdirSync(out, { recursive: true });
   const { page, base, close } = await open(dist);
   try {
@@ -13,7 +13,8 @@ const [dist, out] = process.argv.slice(2);
     page.on('request', r => { if (/^https?:/.test(r.url()) && !r.url().startsWith(base)) outside.push(r.url()); });
     page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
     page.on('pageerror', e => errors.push(e.message));
-    page.on('dialog', d => { errors.push('dialog: ' + d.message()); d.dismiss(); });
+    const dialogs = [];
+    page.on('dialog', d => { dialogs.push(d.message()); d.accept(); });
     const shot = n => page.screenshot({ path: path.join(out, n + '.png') });
 
     const start = Date.now();
@@ -23,26 +24,24 @@ const [dist, out] = process.argv.slice(2);
     await page.waitForTimeout(500);
     await shot('1-open');
     const amiga = page.frame({ url: /emulator/ });
-    const ramHas = s => amiga.evaluate(s => {
-      const b = [...s].map(c => c.charCodeAt(0));
-      for (let a = 0; a < 0x400000; a++) if (b.every((v, i) => (Module._wasm_peek(a + i) & 255) === v)) return true;
+    const ramHas = bytes => amiga.evaluate(bytes => {
+      for (let a = 0; a < 0x400000; a++) if (bytes.every((v, i) => (Module._wasm_peek(a + i) & 255) === v)) return true;
       return false;
-    }, s);
+    }, [...Buffer.from(bytes)]);
+    const drop = (name, bytes) => amiga.evaluate(([name, bytes]) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File([new Uint8Array(bytes)], name));
+      for (const type of ['dragover', 'drop'])
+        document.getElementById('canvas').dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
+    }, [name, [...bytes]]);
 
     await page.mouse.click(500, 350); // dismisses the title box and lets the browser play sound
     await page.waitForTimeout(1500);
-    const press = async (key, shift) => {
-      if (shift) await page.keyboard.down('Shift');
-      await page.keyboard.press(key, { delay: 60 });
-      if (shift) await page.keyboard.up('Shift');
-      await page.waitForTimeout(40);
-    };
     // The joined string exists only once the program has run.
-    const program = 'Print "RES"+"ULT"\nDo : Boom : Wait 40 : Loop\n';
-    for (const c of program) await press(c === '\n' ? 'Enter' : c, /[A-Z":+]/.test(c));
+    await type(page, 'Print "RES"+"ULT"\nDo : Boom : Wait 40 : Loop\n');
     await shot('2-typed');
     assert(!await ramHas('RESULT'), 'RESULT is in memory before the run, so the next check proves nothing');
-    await press('F1');
+    await page.keyboard.press('F1', { delay: 60 });
     await page.waitForTimeout(5000);
     await shot('3-ran');
     assert(await ramHas('RESULT'), 'the program did not run');
@@ -58,6 +57,33 @@ const [dist, out] = process.argv.slice(2);
     });
     console.log('sound', JSON.stringify(sound));
     assert(sound.context === 'running' && sound.peak > 0.001, 'no sound');
+
+    await drop('holiday.txt', Buffer.from('Dear diary, this is not a program.'));
+    await page.waitForFunction(() => document.getElementById('note').textContent.includes('not an AMOS program'));
+    assert(await ramHas('RESULT'), 'a refused file must leave the running program alone');
+    assert.deepEqual(dialogs, []);
+
+    const file = fs.readFileSync(program), listing = file.subarray(20, 20 + file.readUInt32BE(16)), lastBank = file.subarray(-64);
+    assert(!await ramHas(listing), 'the listing is already in memory, so the next check proves nothing');
+    await drop('cut.AMOS', file.subarray(0, -10));
+    await page.waitForFunction(() => document.getElementById('note').textContent.includes('incomplete'));
+    await drop(path.basename(program), file);
+    await page.waitForFunction(name => document.title.startsWith(name), path.basename(program));
+    assert.match(dialogs.join(), /will be lost/); // only because something was typed
+    await page.waitForTimeout(6000);
+    await shot('4-dropped');
+    assert(await ramHas(listing), 'the dropped program did not load');
+    assert(await ramHas(lastBank), 'the banks of the dropped program did not load');
+    assert(!await ramHas('RESULT'), 'the old program is still there');
+
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Control+o')]);
+    await chooser.setFiles(program);
+    await page.waitForFunction(() => document.getElementById('note').textContent.startsWith('Opening'));
+    await page.waitForFunction(() => document.getElementById('note').textContent === '');
+    await page.waitForTimeout(6000);
+    assert(await ramHas(listing), 'Ctrl+O did not load the program');
+    assert.equal(dialogs.length, 1, 'nothing was typed, so there is nothing to warn about');
+
     assert.deepEqual(outside, [], 'requests to other servers');
     assert.deepEqual(errors, [], 'page errors');
     console.log('ok');
