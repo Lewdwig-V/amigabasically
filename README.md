@@ -2,7 +2,8 @@
 
 AMOS Professional in a browser tab, on vAmigaWeb and the AROS ROM. The page opens straight into the editor from a saved machine state.
 Drop a `.AMOS` file on it, or press "Open a program", and it loads into the editor.
-The listing, links to programs, the starter library, saving and touch controls are not built yet.
+Your session is kept in the browser, so you can close the tab and carry on later.
+The listing, links to programs, the starter library and touch controls are not built yet.
 
 ## Does AMOS Pro run on AROS? Yes, with a small patch (2026-12-29)
 
@@ -31,6 +32,16 @@ The page then restores the state and presses Return.
 - Opening a program replaces the whole session. The page asks first if you have typed anything.
 - Programs can be up to 2 MB. Listings over 128 KB make AMOS ask whether to enlarge its buffer.
 - AMOS always shows the name as `Program.AMOS`. Files that a program loads from its own disk are not brought along.
+
+## How the session is kept
+
+One second after the last key or click, at least every ten seconds while you keep typing, and when the tab is hidden, the page saves the whole machine to the browser's cache storage (about 3 MB).
+
+- There is one session per browser. With two tabs open, the last one to save wins.
+- It needs https or localhost, and the browser may delete it, for example when you clear site data.
+- A newer emulator cannot reopen it. The page says so and starts afresh.
+- "Start again" deletes it.
+- If you leave before the last change is saved, the browser asks first. Leaving anyway loses about the last second.
 
 ## Build it
 

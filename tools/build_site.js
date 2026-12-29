@@ -8,7 +8,7 @@ const [site, disk, licences, dist] = process.argv.slice(2);
 const BOOT_SECONDS = 60; // emulated; the editor is up after about 40
 const LOAD_BOX_SECONDS = 60; // emulated; AROS draws the Load box slowly
 
-function copyEmulator(to) {
+function copyEmulator(to, commit) {
   for (const f of ['css', 'img', 'js', 'sounds', 'manifest.json', 'vAmiga.js', 'vAmiga.wasm']) fs.cpSync(path.join(site, f), path.join(to, f), { recursive: true });
   let html = fs.readFileSync(path.join(site, 'index.html'), 'utf8');
   const swap = (what, re, by = '') => { assert.equal(html.match(new RegExp(re, 'g'))?.length, 1, `vAmigaWeb changed: ${what}`); html = html.replace(re, by); };
@@ -24,6 +24,7 @@ message_handler_queue_worker = (handle => (msg, ...data) => {
     if (msg == "MSG_ROM_MISSING") window.emulatorReady = true;
     return handle(msg, ...data);
 })(message_handler_queue_worker);
+window.emulatorVersion = '${commit}';
 `);
 }
 
@@ -73,14 +74,14 @@ async function saveStates() {
   assert(dist, 'usage: node tools/build_site.js VAMIGAWEB_DIR DISK.hdf LICENCES_DIR DIST');
   assert(!fs.existsSync(dist), `${dist} already exists`);
   const states = await saveStates();
-  copyEmulator(path.join(dist, 'emulator'));
+  const commit = execFileSync('git', ['-C', site, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  copyEmulator(path.join(dist, 'emulator'), commit);
   for (const f of ['index.html', 'state.js']) fs.copyFileSync(path.join(__dirname, '../web', f), path.join(dist, f));
   // Not named .gz: some hosts would decompress it on the way, and the page does that itself.
   for (const name in states) fs.writeFileSync(path.join(dist, name), zlib.gzipSync(states[name], { level: 9 }));
   fs.cpSync(path.join(__dirname, '../web/licences'), path.join(dist, 'licences'), { recursive: true });
   for (const f of ['AMOS.txt', 'vAmigaWeb.txt', 'AROS.txt']) fs.copyFileSync(path.join(licences, f), path.join(dist, 'licences', f));
   fs.copyFileSync(path.join(__dirname, '../LICENSE'), path.join(dist, 'licences/amigabasically.txt'));
-  const commit = execFileSync('git', ['-C', site, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   fs.writeFileSync(path.join(dist, 'licences/versions.txt'), `vAmigaWeb.github.io ${commit}\n`);
   console.log('built', dist);
 })().catch(e => { console.error(e); process.exit(1); });

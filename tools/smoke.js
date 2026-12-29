@@ -1,4 +1,4 @@
-// Use the built site as a visitor would: open it, click, type a program, run it, hear it, open a file.
+// Use the built site as a visitor would: open it, click, type a program, run it, hear it, open a file, come back later.
 // usage: node tools/smoke.js DIST OUT_DIR PROGRAM.AMOS   (screenshots go to OUT_DIR)
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const { open, type } = require('./driver');
@@ -13,6 +13,7 @@ const [dist, out, program] = process.argv.slice(2);
     page.on('request', r => { if (/^https?:/.test(r.url()) && !r.url().startsWith(base)) outside.push(r.url()); });
     page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
     page.on('pageerror', e => errors.push(e.message));
+    page.on('filechooser', () => {}); // Playwright only sees file dialogs once something listens, and starting to listen takes a moment
     const dialogs = [];
     page.on('dialog', d => { dialogs.push(d.message()); d.accept(); });
     const shot = n => page.screenshot({ path: path.join(out, n + '.png') });
@@ -23,7 +24,7 @@ const [dist, out, program] = process.argv.slice(2);
     console.log('ready after', Date.now() - start, 'ms');
     await page.waitForTimeout(500);
     await shot('1-open');
-    const amiga = page.frame({ url: /emulator/ });
+    let amiga = page.frame({ url: /emulator/ });
     const ramHas = bytes => amiga.evaluate(bytes => {
       for (let a = 0; a < 0x400000; a++) if (bytes.every((v, i) => (Module._wasm_peek(a + i) & 255) === v)) return true;
       return false;
@@ -83,6 +84,26 @@ const [dist, out, program] = process.argv.slice(2);
     await page.waitForTimeout(6000);
     assert(await ramHas(listing), 'Ctrl+O did not load the program');
     assert.equal(dialogs.length, 1, 'nothing was typed, so there is nothing to warn about');
+
+    await type(page, 'Rem KEPTMARK\n');
+    assert(await ramHas('KEPTMARK'));
+    await page.waitForTimeout(4000); // kept 1 s after the last key
+    assert.match(await page.textContent('#kept'), /is kept/);
+    const reload = async action => {
+      await Promise.all([page.waitForEvent('load'), action()]);
+      await page.waitForSelector('body.ready');
+      amiga = page.frame({ url: /emulator/ });
+      await page.waitForTimeout(1000);
+    };
+    await reload(() => page.reload());
+    await shot('5-returned');
+    assert(await ramHas('KEPTMARK'), 'the session was not kept');
+    assert(await ramHas(lastBank), 'the banks were not kept');
+    assert((await page.title()).startsWith(path.basename(program)));
+    await reload(() => page.click('#again'));
+    await shot('6-again');
+    assert(!await ramHas('KEPTMARK'), 'Start again kept the old session');
+    assert.equal(await page.title(), 'AMOS Professional');
 
     assert.deepEqual(outside, [], 'requests to other servers');
     assert.deepEqual(errors, [], 'page errors');
