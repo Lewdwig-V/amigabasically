@@ -1,0 +1,38 @@
+# amigabasically
+
+AMOS Professional in a browser tab, on vAmigaWeb and the AROS ROM. The page opens straight into the editor from a saved machine state.
+Loading your own `.AMOS` files, the listing, links to programs, the starter library and touch controls are not built yet.
+
+## Does AMOS Pro run on AROS? Yes, with a small patch (2026-12-29)
+
+Tested with the AROS ROM of 2026-08-20 that vAmigaWeb ships, on a 68000 with 2 MB chip and 2 MB fast RAM.
+
+| Test | Result |
+|---|---|
+| Boot to the editor | Works |
+| Type a program and run it | Works |
+| `AMAL_1.AMOS` and `Wonderland.AMOS` | Work: sprites, scrolling, joystick, sampled sound |
+| Save the state, reload, restore | Works: 27 MB, or 2.5 MB gzipped |
+
+Two things had to be fixed, both in `tools/build_disk.py`:
+
+- **Slow screens.** AROS fills each new or closed layer pixel by pixel, about 30 s per screen. `AMOS.library` now asks for no fill.
+- **Missing files.** AMOS needs `C:Assign` and three maths libraries that are not in the ROM. They come from the AROS m68k boot ISO.
+
+The saved state is taken with the title box showing, because it carries the copyright notice. The first click or key press closes it.
+
+## Build it
+
+Get the [AMOS repository](https://github.com/AOZ-Studio/AMOS-Professional-Official), a checkout of
+[vAmigaWeb.github.io](https://github.com/vAmigaWeb/vAmigaWeb.github.io), and an extracted
+[AROS amiga-m68k boot ISO](https://sourceforge.net/projects/aros/files/nightly2/).
+Put the three licence texts in one folder as `AMOS.txt`, `vAmigaWeb.txt` and `AROS.txt`
+(from the AMOS repository, the [vAmigaWeb source](https://github.com/vAmigaWeb/vAmigaWeb) and the AROS download). Then:
+
+    pip install amitools
+    npm i --no-save playwright-core
+    python tools/build_disk.py <amos-repo>/AMOS <aros-iso> amos.hdf
+    node tools/build_site.js <vAmigaWeb.github.io> amos.hdf <licences> dist
+    node tools/smoke.js dist out
+
+`dist` is a plain static site. To look at it: `python -m http.server -d dist`, then open http://localhost:8000.
