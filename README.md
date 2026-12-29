@@ -4,7 +4,10 @@ AMOS Professional in a browser tab, on vAmigaWeb and the AROS ROM. The page open
 Drop a `.AMOS` file on it, or press "Open a program", and it loads into the editor.
 "Download program" saves what is in the editor as a `.AMOS` file.
 Your session is kept in the browser, so you can close the tab and carry on later.
-The listing, links to programs, the starter library and touch controls are not built yet.
+"Examples and games" lists some of the programs that came with AMOS, and a link can open any program.
+Many games need a joystick: Ctrl+J makes the arrow keys and Space one, and back. While it is on, those keys do not work in the editor.
+On a phone or tablet the left half of the screen is the mouse or the joystick and the right half its buttons. There is no on-screen keyboard yet.
+The listing is not built yet.
 
 ## Does AMOS Pro run on AROS? Yes, with a small patch (2026-12-29)
 
@@ -16,6 +19,8 @@ Tested with the AROS ROM of 2026-08-20 that vAmigaWeb ships, on a 68000 with 2 M
 | Type a program and run it | Works |
 | `AMAL_1.AMOS` and `Wonderland.AMOS` | Work: sprites, scrolling, joystick, sampled sound |
 | Save the state, reload, restore | Works: 27 MB, or 2.5 MB gzipped |
+
+Known problem: `Screen Copy` takes over 20 s for a whole screen when its position or width is not a multiple of 16, because AROS copies that slowly. Super Block Out and Quatro use it, so they are not among the examples. Neither is Planet Zybex: it needs its level files in the current drawer, and with them it draws its first level but does not move.
 
 Two things had to be fixed, in `tools/build_disk.py`:
 
@@ -34,6 +39,16 @@ The page then restores the state and presses Return.
 - Programs can be up to 2 MB. Listings over 128 KB make AMOS ask whether to enlarge its buffer.
 - AMOS always shows the name as `Program.AMOS`. Files that a program loads from its own disk are not brought along.
 
+## Links to programs
+
+`?open=` followed by an address opens that program, for example `?open=library/Quatro.AMOS` or
+`?open=https://raw.githubusercontent.com/someone/something/main/Game.AMOS`.
+
+- The address is relative to the page. Another site must allow other sites to read its files (CORS), as raw.githubusercontent.com does.
+- The page asks first if it would replace something you typed.
+- Reloading, or following the same link again, returns to your session. Choosing the program under "Examples and games" opens it afresh.
+- `web/library.json` lists the examples. `tools/build_site.js` copies them from the AMOS repository. Their pictures and music are already on the emulated disk.
+
 ## How downloading works
 
 The page presses the keys for AMOS's own Save As, with the Amiga running as fast as it can, and `web/state.js` reads the new file off the disk inside the saved state.
@@ -42,7 +57,7 @@ Then it puts the machine back as it was before. This takes about 6 seconds.
 - It only works in the editor. If a program is running or a box is open, the page says so and nothing changes.
 - The file is named after the one you opened, or `Program.AMOS`.
 - AMOS may write the banks in another order than the original file. Their contents stay the same.
-- While the screen holds the mouse, press Ctrl+S, or Esc first to free the mouse for the button.
+- While the screen holds the mouse, press Ctrl+D, or Esc first to free the mouse for the button.
 
 ## How the session is kept
 
@@ -65,7 +80,7 @@ Put the three licence texts in one folder as `AMOS.txt`, `vAmigaWeb.txt` and `AR
     pip install amitools
     npm i --no-save playwright-core
     python tools/build_disk.py <amos-repo>/AMOS <aros-iso> amos.hdf
-    node tools/build_site.js <vAmigaWeb.github.io> amos.hdf <licences> dist
+    node tools/build_site.js <vAmigaWeb.github.io> <amos-repo>/AMOS amos.hdf <licences> dist
     node tools/smoke.js dist out <amos-repo>/AMOS/Productivity1/Quatro.AMOS
 
 `dist` is a plain static site. To look at it: `python -m http.server -d dist`, then open http://localhost:8000.

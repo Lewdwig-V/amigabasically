@@ -90,7 +90,7 @@ const [dist, out, program] = process.argv.slice(2);
     await page.waitForTimeout(4000); // kept 1 s after the last key
     assert.match(await page.textContent('#kept'), /is kept/);
 
-    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+d')]);
     assert.equal(download.suggestedFilename(), path.basename(program));
     const saved = fs.readFileSync(await download.path());
     assert(saved.includes('KEPTMARK'), 'the download lacks the last change');
@@ -110,7 +110,24 @@ const [dist, out, program] = process.argv.slice(2);
     assert(await ramHas('KEPTMARK'), 'the session was not kept');
     assert(await ramHas(lastBank), 'the banks were not kept');
     assert((await page.title()).startsWith(path.basename(program)));
+
+    await page.keyboard.press('Control+e');
+    await page.click('#library a[href$="Wonderland.AMOS"]'); // asks first, because of KEPTMARK
+    await page.waitForFunction(() => document.title.startsWith('Wonderland.AMOS'));
+    assert.equal(dialogs.length, 2);
+    assert(page.url().endsWith('?open=library/Wonderland.AMOS'));
+    await page.waitForTimeout(6000);
+    assert(await ramHas("Dithell's Wonderland"), 'the example did not load');
+    await page.keyboard.press('Control+j');
+    await page.keyboard.down('ArrowLeft');
+    assert.equal(await amiga.evaluate(() => port_state['2x']), 'PULL_LEFT');
+    await page.keyboard.up('ArrowLeft');
+    assert.equal(await amiga.evaluate(() => port_state['2x']), 'RELEASE_X');
+    await page.keyboard.press('Control+j');
+    await page.waitForTimeout(2500);
+
     await reload(() => page.click('#again'));
+    assert.equal(page.url(), base);
     await shot('6-again');
     assert(!await ramHas('KEPTMARK'), 'Start again kept the old session');
     assert.equal(await page.title(), 'AMOS Professional');
