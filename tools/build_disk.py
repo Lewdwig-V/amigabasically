@@ -16,9 +16,10 @@ from amitools.fs.ADFSVolume import ADFSVolume
 from amitools.fs.blkdev.BlkDevFactory import BlkDevFactory
 from amitools.fs.FSString import FSString
 
-# AMOS runs c:assign itself, and needs these libraries for trig; the AROS ROM has none of them.
+# AMOS runs c:assign itself, and needs these libraries for trig and fonts; the AROS ROM has none of them.
 AROS_FILES = ['C/Assign', 'Libs/mathtrans.library',
-              'Libs/mathieeedoubbas.library', 'Libs/mathieeedoubtrans.library']
+              'Libs/mathieeedoubbas.library', 'Libs/mathieeedoubtrans.library',
+              'Libs/diskfont.library']
 
 # The page overwrites this file, block by block, with the program a visitor opens. FFS puts its own
 # blocks in between, so every block carries a stamp the page can find inside the saved state.
@@ -49,7 +50,21 @@ def patch_library(data):
     d[code + size:code + size] = stub + reloc
     for o in (0x14, 0x20):
         struct.pack_into('>I', d, o, long(o) + len(stub) // 4)
-    return bytes(d)
+    return patch_screen_copy(bytes(d))
+
+
+def patch_screen_copy(data):
+    """Give BltBitMap one BitMap, not two equal ones, to copy within a screen.
+    AROS compares their addresses to see whether a copy could overwrite its own source."""
+    # WScCpy: three tests for a multiple of 16, then "not done: moveq #-1,d7; rts"
+    old = bytes.fromhex('bc3c00cc 661a 3e00 0247000f 6612 3e02 0247000f 660a 3e04 0247000f 6602 6004 7eff 4e75')
+    new = bytes.fromhex(
+        'bc3c00cc 660c'                 # cmp.b #$CC,d6; bne .no
+        '3e00 8e42 8e44 0247000f 6712'  # the same three tests in one, which makes the room
+        '2e280008 bea90008 6602 2248'   # .no: if the first planes are the same, a1 = a0
+        '4e71 7eff 4e75')
+    assert data.count(old) == 1 and len(new) == len(old), 'not the AMOS.library this patch was written for'
+    return data.replace(old, new)
 
 
 def patch_config(data):
@@ -86,6 +101,8 @@ def main(amos, aros, out, program=''):
         vol.create_dir(FSString(name))
     for name in AROS_FILES:
         write(read(aros, name), name)
+    for n in range(1, 8):  # Planet Zybex looks for its levels in the current drawer, which is the root
+        write(read(amos, f'Productivity1/Planet_Zybex/level{n}_screen.abk'), f'level{n}_screen.abk')
     write(PLACEHOLDER, 'Program.AMOS')
     write(f'AMOSPro {program}'.strip().encode('latin1') + b'\n', 'S/Startup-Sequence')
     vol.close()

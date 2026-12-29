@@ -11,7 +11,7 @@ The listing is not built yet.
 
 ## Does AMOS Pro run on AROS? Yes, with a small patch (2026-12-29)
 
-Tested with the AROS ROM of 2026-08-20 that vAmigaWeb ships, on a 68000 with 2 MB chip and 2 MB fast RAM.
+Tested with the AROS ROM of 2026-12-29, on a 68000 with 2 MB chip and 2 MB fast RAM.
 
 | Test | Result |
 |---|---|
@@ -20,12 +20,19 @@ Tested with the AROS ROM of 2026-08-20 that vAmigaWeb ships, on a 68000 with 2 M
 | `AMAL_1.AMOS` and `Wonderland.AMOS` | Work: sprites, scrolling, joystick, sampled sound |
 | Save the state, reload, restore | Works: 27 MB, or 2.5 MB gzipped |
 
-Known problem: `Screen Copy` takes over 20 s for a whole screen when its position or width is not a multiple of 16, because AROS copies that slowly. Super Block Out and Quatro use it, so they are not among the examples. Neither is Planet Zybex: it needs its level files in the current drawer, and with them it draws its first level but does not move.
+Known problems:
 
-Two things had to be fixed, in `tools/build_disk.py`:
+- A `Screen Copy` that moves part of a screen 17 pixels or more sideways over itself, within the same rows, can be slow (28 s for 200×200 pixels), because AROS does some of those without the blitter. Multiples of 16 are not affected.
+- Setting `Dir$` to a folder that exists crashes the machine. "Start again" recovers it.
+
+Sessions saved before the ROM was updated keep the old, slower ROM until a program is opened or "Start again" is pressed.
+
+These things had to be fixed, in `tools/build_disk.py` and `tools/build_site.js`:
 
 - **Slow screens.** AROS fills each new or closed layer pixel by pixel, about 30 s per screen. `AMOS.library` now asks for no fill.
-- **Missing files.** AMOS needs `C:Assign` and three maths libraries that are not in the ROM. They come from the AROS m68k boot ISO.
+- **Slow copies.** The ROM that vAmigaWeb ships (2026-08-20) takes 27 s for most whole-screen `Screen Copy` commands. AROS has fixed that since, so the build uses the newer ROM from the AROS m68k boot ISO: 28 ms.
+- **Smeared copies.** AROS does not notice when AMOS copies part of a screen over itself. A small patch to `AMOS.library` lets it.
+- **Missing files.** AMOS needs `C:Assign`, three maths libraries and `diskfont.library`, which are not in the ROM. They come from the same ISO.
 
 The first saved state, `state.bin`, is taken with the title box showing, because it carries the copyright notice. The first click or key press closes it.
 
@@ -80,7 +87,7 @@ Put the three licence texts in one folder as `AMOS.txt`, `vAmigaWeb.txt` and `AR
     pip install amitools
     npm i --no-save playwright-core
     python tools/build_disk.py <amos-repo>/AMOS <aros-iso> amos.hdf
-    node tools/build_site.js <vAmigaWeb.github.io> <amos-repo>/AMOS amos.hdf <licences> dist
+    node tools/build_site.js <vAmigaWeb.github.io> <amos-repo>/AMOS <aros-iso> amos.hdf <licences> dist
     node tools/smoke.js dist out <amos-repo>/AMOS/Productivity1/Quatro.AMOS
 
 `dist` is a plain static site. To look at it: `python -m http.server -d dist`, then open http://localhost:8000.
