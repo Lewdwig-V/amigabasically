@@ -1,4 +1,4 @@
-// Use the built site as a visitor would: open it, click, type a program, run it, hear it, open a file, come back later.
+// Use the built site as a visitor would: open it, click, type a program, run it, hear it, open a file, download it, come back later.
 // usage: node tools/smoke.js DIST OUT_DIR PROGRAM.AMOS   (screenshots go to OUT_DIR)
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const { open, type } = require('./driver');
@@ -89,6 +89,16 @@ const [dist, out, program] = process.argv.slice(2);
     assert(await ramHas('KEPTMARK'));
     await page.waitForTimeout(4000); // kept 1 s after the last key
     assert.match(await page.textContent('#kept'), /is kept/);
+
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]);
+    assert.equal(download.suggestedFilename(), path.basename(program));
+    const saved = fs.readFileSync(await download.path());
+    assert(saved.includes('KEPTMARK'), 'the download lacks the last change');
+    assert(saved.includes(listing), 'the download lacks the listing');
+    assert(saved.includes(lastBank), 'the download lacks a bank'); // AMOS writes the banks in another order
+    await page.waitForTimeout(500);
+    assert(await ramHas('KEPTMARK') && !await ramHas('dl1.amos'), 'downloading must leave the machine as it was');
+
     const reload = async action => {
       await Promise.all([page.waitForEvent('load'), action()]);
       await page.waitForSelector('body.ready');

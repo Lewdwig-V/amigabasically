@@ -12,6 +12,8 @@
   .ready iframe { visibility: visible; }
   #status { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 1rem; font-size: 1.1rem; text-align: center; }
   .ready #status { display: none; }
+  .ready.busy iframe { visibility: hidden; }
+  .ready.busy #status { display: grid; }
   .dropping main::after { content: 'Drop your .AMOS program here'; position: absolute; inset: 0; display: grid; place-content: center; background: #033d; color: #ff5; font-size: 1.5rem; pointer-events: none; }
   footer { display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: center; justify-content: center; padding: .4rem .8rem; background: #033; font-size: .8rem; }
   footer p { margin: 0; }
@@ -26,6 +28,7 @@
 <footer>
   <button id="open" disabled>Open a program… (Ctrl+O)</button>
   <input id="file" type="file" hidden>
+  <button id="download" disabled>Download program (Ctrl+S)</button>
   <button id="again" disabled>Start again</button>
   <p id="kept"></p>
   <p id="note" role="alert"></p>
@@ -33,7 +36,7 @@
 </footer>
 <noscript>This page needs JavaScript.</noscript>
 <script type="module">
-import { checkProgram, insertProgram } from './state.js';
+import { checkProgram, hasFile, insertProgram, readProgram } from './state.js';
 const $ = id => document.getElementById(id);
 const status = $('status'), frame = $('amiga');
 
@@ -126,38 +129,45 @@ try {
   const titleBox = new AbortController();
   amiga.document.addEventListener('click', () => { titleBox.abort(); press(0x4C); }, { signal: titleBox.signal });
   const modifiers = ['Control', 'Shift', 'Alt', 'Meta'];
-  let typed = false;
+  let typed = false, name;
+  const setName = to => { name = to; document.title = `${name} · AMOS Professional`; };
   if (start.version) { // the visitor's own session
     titleBox.abort();
     ({ typed } = start);
-    document.title = start.title;
+    if (start.name) setName(start.name);
   }
   amiga.document.addEventListener('keydown', e => {
     titleBox.abort();
     if (!modifiers.includes(e.key)) typed = true;
   });
-  // The emulator takes every key, Tab included, so the button needs a shortcut of its own.
-  amiga.document.addEventListener('keydown', e => {
-    if (!e.ctrlKey || e.key.toLowerCase() !== 'o') return;
+  // The emulator takes every key, Tab included, so the buttons need shortcuts of their own.
+  // On this page too, for when a button has the focus.
+  for (const doc of [amiga.document, document]) doc.addEventListener('keydown', e => {
+    const button = e.ctrlKey && !e.shiftKey && { o: 'file', s: 'download' }[e.key.toLowerCase()];
+    if (!button) return;
     e.preventDefault();
     e.stopPropagation();
     amiga.Module._wasm_key(0x63, 0); // Ctrl, because the file dialog swallows its release
-    $('file').click();
+    if (!e.repeat) $(button).click();
   }, true);
 
   // Browsers allow sound only after a click or key press. Connecting again does nothing.
   for (const type of ['click', 'keydown'])
     amiga.document.addEventListener(type, () => amiga.connect_audio_processor().catch(console.error));
 
-  let changes = 0, kept = 0, waitingSince;
+  let changes = 0, kept = 0, waitingSince, busy = false;
+  function snapshot() {
+    const { address, size } = JSON.parse(amiga.wasm_take_user_snapshot());
+    const bytes = new Uint8Array(amiga.Module.HEAPU8.buffer, address, size).slice();
+    amiga.wasm_delete_user_snapshot();
+    return bytes;
+  }
   function keep() {
     clearTimeout(due);
     waitingSince = undefined;
     if (stopped) return;
-    const { address, size } = JSON.parse(amiga.wasm_take_user_snapshot());
-    const bytes = new Uint8Array(amiga.Module.HEAPU8.buffer, address, size).slice();
-    amiga.wasm_delete_user_snapshot();
-    const about = { version, typed, title: document.title }, upTo = changes;
+    if (frame.inert) { due = setTimeout(keep, 1000); return; } // AMOS is saving a program
+    const bytes = snapshot(), about = { version, typed, name }, upTo = changes;
     keeping = keeping.then(() => stopped || writeSession(bytes, about)).then(
       () => { kept = upTo; $('kept').textContent = 'Your session is kept in this browser.'; },
       e => { $('kept').textContent = 'Your session could not be kept in this browser.'; console.error(e); });
@@ -185,17 +195,17 @@ try {
   // The page never sees a key come up once it has lost the focus, so AMOS would think it is still held,
   // also in the kept session: Ctrl+W closes the tab with Ctrl down.
   const releaseKeys = () => { for (let key = 0; key < 0x68; key++) amiga.Module._wasm_key(key, 0); };
-  amiga.addEventListener('blur', releaseKeys);
+  amiga.addEventListener('blur', () => { if (!frame.inert) releaseKeys(); }); // the page itself presses keys then
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden || !(changes || start.version)) return; // a program in a reopened session runs on without input
+    if (frame.inert || !document.hidden || !(changes || start.version)) return; // a program in a reopened session runs on without input
     releaseKeys();
     keep();
   });
 
-  let opening = false;
   async function openProgram(file) {
-    if (!file || opening) return;
-    opening = true;
+    if (!file) return;
+    if (busy) { early = file; return; }
+    busy = true;
     $('note').textContent = '';
     try {
       const program = new Uint8Array(await file.arrayBuffer());
@@ -210,16 +220,83 @@ try {
       restore(state); // AMOS as it was with Program.AMOS typed into its Load box
       press(0x44); // Return
       typed = false;
-      document.title = `${file.name} · AMOS Professional`;
+      setName(file.name);
       keepSoon();
     } catch (e) {
       $('note').textContent = e.message;
       console.error(e);
     } finally {
-      opening = false;
+      busy = false;
       frame.focus();
     }
+    openEarly();
   }
+  function openEarly() { // a file that came while the page was busy
+    const file = early;
+    early = undefined;
+    openProgram(file);
+  }
+
+  // Let the Amiga run for some emulated seconds, as fast as the computer allows if asked.
+  async function run(seconds, fast = true) {
+    const now = () => Number(amiga.Module._wasm_get_cpu_cycles()) / 7093790;
+    const end = now() + seconds;
+    amiga.Module._wasm_set_manual_warp(fast ? 1 : 0);
+    while (now() < end) await new Promise(r => setTimeout(r, 10));
+    amiga.Module._wasm_set_manual_warp(0);
+  }
+  async function tap(...keys) {
+    for (const key of keys) { amiga.Module._wasm_key(key, 1); await run(0.04, false); }
+    for (const key of keys.reverse()) { amiga.Module._wasm_key(key, 0); await run(0.04, false); }
+  }
+
+  // AMOS writes the file itself, with its own Save As, on a machine that is put back afterwards as it was.
+  async function downloadProgram() {
+    if (busy) return;
+    if (!changes && !start.version) { $('note').textContent = 'There is no program to download yet.'; return; }
+    releaseKeys();
+    keep();
+    const before = snapshot();
+    busy = true;
+    frame.inert = true;
+    $('note').textContent = '';
+    status.textContent = 'Saving your program…';
+    document.body.classList.add('busy');
+    let program;
+    try {
+      const digit = [1, 2, 3, 4, 5, 6, 7, 8, 9].find(n => !hasFile(before, `dl${n}.amos`)); // never the visitor's own file
+      const file = `dl${digit}.amos`;
+      await tap(0x67, 0x60, 0x21); // Amiga+Shift+S
+      await run(40); // AROS draws the box slowly
+      for (const key of [0x22, 0x28, digit, 0x39, 0x20, 0x37, 0x18, 0x21, 0x44]) await tap(key); // the name and Return
+      for (let tries = 0; tries < 15 && !program; tries++) {
+        await run(2);
+        program = readProgram(snapshot(), file);
+      }
+      if (program) { // once more, in case AROS was still writing
+        await run(2);
+        program = readProgram(snapshot(), file);
+      }
+    } catch (e) { console.error(e); }
+    restore(before);
+    document.body.classList.remove('busy');
+    frame.inert = false;
+    busy = false;
+    frame.focus();
+    if (!program) {
+      early = undefined; // opening it would replace the program that is not saved
+      $('note').textContent = 'AMOS could not save. If a program is running or a box is open, go back to the editor and try again.';
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([program]));
+    link.download = name ?? 'Program.AMOS';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    openEarly();
+  }
+  $('download').disabled = false;
+  $('download').onclick = downloadProgram;
   $('open').disabled = false;
   $('open').onclick = () => $('file').click();
   $('file').onchange = e => { open(e.target.files[0]); e.target.value = ''; };
@@ -227,7 +304,7 @@ try {
   acceptDrops(amiga.document);
   document.body.classList.add('ready');
   frame.focus();
-  open(early);
+  openEarly();
 } catch (e) {
   status.textContent = e.message;
   console.error(e);
