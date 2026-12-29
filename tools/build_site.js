@@ -1,11 +1,13 @@
 // Assemble the static site: our page, the vAmigaWeb player, and AMOS booted and saved in two states.
-// usage: node tools/build_site.js VAMIGAWEB_DIR AMOS_DIR DISK.hdf LICENCES_DIR DIST
-// VAMIGAWEB_DIR is a checkout of vAmigaWeb/vAmigaWeb.github.io. LICENCES_DIR holds AMOS.txt, vAmigaWeb.txt and AROS.txt.
-const fs = require('fs'), path = require('path'), zlib = require('zlib'), assert = require('assert');
+// usage: node tools/build_site.js VAMIGAWEB_DIR AMOS_DIR AROS_DIR DISK.hdf LICENCES_DIR DIST
+// VAMIGAWEB_DIR is a checkout of vAmigaWeb/vAmigaWeb.github.io. AROS_DIR is the same as for build_disk.py. LICENCES_DIR holds AMOS.txt, vAmigaWeb.txt and AROS.txt.
+const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto'), assert = require('assert');
 const { execFileSync } = require('child_process');
 const { open, type } = require('./driver');
-const [site, amos, disk, licences, dist] = process.argv.slice(2);
+const [site, amos, aros, disk, licences, dist] = process.argv.slice(2);
 const BOOT_SECONDS = 60; // emulated; the editor is up after about 40
+const ROMS = ['aros-rom', 'aros-ext'];
+const rom = name => path.join(aros, 'boot/amiga', name + '.bin');
 const LOAD_BOX_SECONDS = 60; // emulated; AROS draws the Load box slowly
 
 function copyEmulator(to, commit) {
@@ -52,9 +54,14 @@ async function saveStates() {
     return btoa(s);
   }), 'base64');
   try {
+    // The ROM that vAmigaWeb brings copies unaligned bitmaps pixel by pixel. A state holds its ROM, so only this build needs the newer one.
+    // On the context, because vAmigaWeb's service worker makes these requests.
+    const replaced = [];
+    for (const name of ROMS) await page.context().route(new RegExp(`/roms/${name}-\\d+\\.bin$`), route => { replaced.push(name); return route.fulfill({ path: rom(name) }); });
     await page.goto(base + '#' + encodeURIComponent('{"AROS":true,"navbar":false,"dialog_on_missing_roms":false}'));
     await page.waitForFunction(() => typeof required_roms_loaded !== 'undefined' && required_roms_loaded);
     await page.waitForTimeout(1500);
+    assert.deepEqual(replaced, ROMS, 'vAmigaWeb changed: AROS ROM files');
     await page.evaluate(hdf => wasm_loadfile('amos.hdf', Uint8Array.from(atob(hdf), c => c.charCodeAt(0))), fs.readFileSync(disk).toString('base64'));
     await run(BOOT_SECONDS);
     const editor = await save();
@@ -76,7 +83,7 @@ async function saveStates() {
 }
 
 (async () => {
-  assert(dist, 'usage: node tools/build_site.js VAMIGAWEB_DIR AMOS_DIR DISK.hdf LICENCES_DIR DIST');
+  assert(dist, 'usage: node tools/build_site.js VAMIGAWEB_DIR AMOS_DIR AROS_DIR DISK.hdf LICENCES_DIR DIST');
   assert(!fs.existsSync(dist), `${dist} already exists`);
   const states = await saveStates();
   const commit = execFileSync('git', ['-C', site, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
@@ -91,6 +98,7 @@ async function saveStates() {
   fs.cpSync(path.join(__dirname, '../web/licences'), path.join(dist, 'licences'), { recursive: true });
   for (const f of ['AMOS.txt', 'vAmigaWeb.txt', 'AROS.txt']) fs.copyFileSync(path.join(licences, f), path.join(dist, 'licences', f));
   fs.copyFileSync(path.join(__dirname, '../LICENSE'), path.join(dist, 'licences/amigabasically.txt'));
-  fs.writeFileSync(path.join(dist, 'licences/versions.txt'), `vAmigaWeb.github.io ${commit}\n`);
+  fs.writeFileSync(path.join(dist, 'licences/versions.txt'), `vAmigaWeb.github.io ${commit}\n` +
+    ROMS.map(name => `AROS ${name}.bin sha256 ${crypto.createHash('sha256').update(fs.readFileSync(rom(name))).digest('hex')}\n`).join(''));
   console.log('built', dist);
 })().catch(e => { console.error(e); process.exit(1); });

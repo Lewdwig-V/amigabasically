@@ -6,7 +6,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 // Type into whatever has the focus, slowly enough for the Amiga to see every key.
 exports.type = async (page, text) => {
   for (const c of text) {
-    const shift = /[A-Z":+]/.test(c);
+    const shift = /[A-Z":+()]/.test(c);
     if (shift) await page.keyboard.down('Shift');
     await page.keyboard.press(c === '\n' ? 'Enter' : c, { delay: 60 });
     if (shift) await page.keyboard.up('Shift');
