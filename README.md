@@ -1,7 +1,8 @@
 # amigabasically
 
 AMOS Professional in a browser tab, on vAmigaWeb and the AROS ROM. The page opens straight into the editor from a saved machine state.
-Loading your own `.AMOS` files, the listing, links to programs, the starter library and touch controls are not built yet.
+Drop a `.AMOS` file on it, or press "Open a program", and it loads into the editor.
+The listing, links to programs, the starter library, saving and touch controls are not built yet.
 
 ## Does AMOS Pro run on AROS? Yes, with a small patch (2026-12-29)
 
@@ -14,12 +15,22 @@ Tested with the AROS ROM of 2026-08-20 that vAmigaWeb ships, on a 68000 with 2 M
 | `AMAL_1.AMOS` and `Wonderland.AMOS` | Work: sprites, scrolling, joystick, sampled sound |
 | Save the state, reload, restore | Works: 27 MB, or 2.5 MB gzipped |
 
-Two things had to be fixed, both in `tools/build_disk.py`:
+Two things had to be fixed, in `tools/build_disk.py`:
 
 - **Slow screens.** AROS fills each new or closed layer pixel by pixel, about 30 s per screen. `AMOS.library` now asks for no fill.
 - **Missing files.** AMOS needs `C:Assign` and three maths libraries that are not in the ROM. They come from the AROS m68k boot ISO.
 
-The saved state is taken with the title box showing, because it carries the copyright notice. The first click or key press closes it.
+The first saved state, `state.bin`, is taken with the title box showing, because it carries the copyright notice. The first click or key press closes it.
+
+## How opening a file works
+
+The disk holds a blank `Program.AMOS`. A second saved state, `load.bin`, has AMOS's Load box open with that name typed in.
+To open a file, `web/state.js` writes it over the blank one inside the state and corrects vAmiga's checksum.
+The page then restores the state and presses Return.
+
+- Opening a program replaces the whole session. The page asks first if you have typed anything.
+- Programs can be up to 2 MB. Listings over 128 KB make AMOS ask whether to enlarge its buffer.
+- AMOS always shows the name as `Program.AMOS`. Files that a program loads from its own disk are not brought along.
 
 ## Build it
 
@@ -33,6 +44,10 @@ Put the three licence texts in one folder as `AMOS.txt`, `vAmigaWeb.txt` and `AR
     npm i --no-save playwright-core
     python tools/build_disk.py <amos-repo>/AMOS <aros-iso> amos.hdf
     node tools/build_site.js <vAmigaWeb.github.io> amos.hdf <licences> dist
-    node tools/smoke.js dist out
+    node tools/smoke.js dist out <amos-repo>/AMOS/Productivity1/Quatro.AMOS
 
 `dist` is a plain static site. To look at it: `python -m http.server -d dist`, then open http://localhost:8000.
+
+## Licence
+
+AGPL version 3, see `LICENSE`. AMOS Professional (MIT), vAmigaWeb (GPL version 3) and AROS (APL 1.1) keep their own licences.

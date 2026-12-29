@@ -1,7 +1,18 @@
-// Shared by build_site.js and smoke.js: serve a folder and open it in Chrome.
+// Shared by build_site.js and smoke.js: serve a folder, open it in Chrome, type into it.
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright-core');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.svg': 'image/svg+xml' };
+
+// Type into whatever has the focus, slowly enough for the Amiga to see every key.
+exports.type = async (page, text) => {
+  for (const c of text) {
+    const shift = /[A-Z":+]/.test(c);
+    if (shift) await page.keyboard.down('Shift');
+    await page.keyboard.press(c === '\n' ? 'Enter' : c, { delay: 60 });
+    if (shift) await page.keyboard.up('Shift');
+    await page.waitForTimeout(40);
+  }
+};
 
 exports.open = async root => {
   root = path.resolve(root);

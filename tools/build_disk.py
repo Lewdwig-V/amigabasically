@@ -20,6 +20,11 @@ from amitools.fs.FSString import FSString
 AROS_FILES = ['C/Assign', 'Libs/mathtrans.library',
               'Libs/mathieeedoubbas.library', 'Libs/mathieeedoubtrans.library']
 
+# The page overwrites this file, block by block, with the program a visitor opens. FFS puts its own
+# blocks in between, so every block carries a stamp the page can find inside the saved state.
+# shortcut: programs over 2 MB do not fit, raise this if the machine ever gets more RAM
+PLACEHOLDER = b''.join(b'AMOSDROP' + struct.pack('>I', i) + bytes(500) for i in range(4096))
+
 
 def patch_library(data):
     """Open screens with LAYERS_NOBACKFILL. AMOS clears its own bitplanes, and AROS
@@ -47,6 +52,16 @@ def patch_library(data):
     return bytes(d)
 
 
+def patch_config(data):
+    """Room for listings of 128 KB instead of 32, so AMOS does not stop to ask when it loads a long one."""
+    size = slice(34, 38)  # PI_DefSize, after the 8-byte header
+    assert data[:4] == b'PId1' and data[size] == struct.pack('>I', 32 * 1024), 'not the config this patch was written for'
+    return data[:34] + struct.pack('>I', 128 * 1024) + data[38:]
+
+
+PATCHES = {'APSystem/AMOS.library': patch_library, 'AMOSPro_Interpreter_Config': patch_config}
+
+
 def main(amos, aros, out, program=''):
     if os.path.exists(out):
         sys.exit(f'{out} already exists')
@@ -64,13 +79,14 @@ def main(amos, aros, out, program=''):
                 tree(src, dst + '/')
             else:
                 data = read(src)
-                write(patch_library(data) if dst == 'APSystem/AMOS.library' else data, dst)
+                write(PATCHES.get(dst, lambda same: same)(data), dst)
 
     tree(amos, '')
     for name in ('S', 'C', 'Libs'):
         vol.create_dir(FSString(name))
     for name in AROS_FILES:
         write(read(aros, name), name)
+    write(PLACEHOLDER, 'Program.AMOS')
     write(f'AMOSPro {program}'.strip().encode('latin1') + b'\n', 'S/Startup-Sequence')
     vol.close()
     dev.close()

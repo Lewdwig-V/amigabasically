@@ -12,26 +12,52 @@
   .ready iframe { visibility: visible; }
   #status { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 1rem; font-size: 1.1rem; text-align: center; }
   .ready #status { display: none; }
-  footer { padding: .4rem .8rem; background: #033; text-align: center; font-size: .8rem; }
+  .dropping main::after { content: 'Drop your .AMOS program here'; position: absolute; inset: 0; display: grid; place-content: center; background: #033d; color: #ff5; font-size: 1.5rem; pointer-events: none; }
+  footer { display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: center; justify-content: center; padding: .4rem .8rem; background: #033; font-size: .8rem; }
+  footer p { margin: 0; }
+  #note { color: #ff5; }
+  #note:empty { display: none; }
   a { color: #ff5; }
 </style>
 <main>
   <iframe id="amiga" title="AMOS Professional running on an emulated Amiga" allow="autoplay; gamepad; fullscreen"></iframe>
   <p id="status" role="status">Starting AMOS Professional…</p>
 </main>
-<footer>AMOS Professional © 1992 Europress Software, © 2020 François Lionet · <a href="licences/">Licences and source</a></footer>
+<footer>
+  <button id="open" disabled>Open a program… (Ctrl+O)</button>
+  <input id="file" type="file" hidden>
+  <p id="note" role="alert"></p>
+  <p>AMOS Professional © 1992 Europress Software, © 2020 François Lionet · <a href="licences/">Licences and source</a></p>
+</footer>
 <noscript>This page needs JavaScript.</noscript>
 <script type="module">
-const status = document.getElementById('status'), frame = document.getElementById('amiga');
+import { checkProgram, insertProgram } from './state.js';
+const $ = id => document.getElementById(id);
+const status = $('status'), frame = $('amiga');
+
+async function download(name) {
+  const r = await fetch(name);
+  if (!r.ok) throw new Error(`Could not download AMOS (${r.status}). Please try again.`);
+  return new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}
+
+// Until AMOS is ready, a dropped file waits here.
+let early, open = file => { early = file; };
+function acceptDrops(doc) {
+  // Capture, so the emulator inside the frame does not handle the drop itself.
+  const on = (type, action) => doc.addEventListener(type, e => { e.preventDefault(); e.stopPropagation(); action(e); }, true);
+  on('dragover', e => { e.dataTransfer.dropEffect = 'copy'; document.body.classList.add('dropping'); });
+  on('dragleave', () => document.body.classList.remove('dropping'));
+  on('drop', e => { document.body.classList.remove('dropping'); open(e.dataTransfer.files[0]); });
+}
+acceptDrops(document);
+
 try {
   // The emulator is built with WebAssembly exnref; without it the page would only fail obscurely.
   if (!WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 1, 105, 0])))
     throw new Error('This browser is too old to run the emulator. Please update it.');
 
-  const state = fetch('state.bin').then(r => {
-    if (!r.ok) throw new Error(`Could not download AMOS (${r.status}). Please reload the page.`);
-    return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  });
+  const state = download('state.bin');
   const emulator = new Promise((resolve, reject) => {
     frame.onload = () => {
       const deadline = Date.now() + 60000;
@@ -47,27 +73,74 @@ try {
     { wait_for_kickstart_injection: true, dialog_on_missing_roms: false, navbar: false, mouse: true }));
 
   const [bytes, amiga] = await Promise.all([state, emulator]);
-  const load = () => amiga.wasm_loadfile('amos.vasnap', new amiga.Uint8Array(bytes));
+  const restore = bytes => amiga.wasm_loadfile('amos.vasnap', new amiga.Uint8Array(bytes));
   // Twice, because switching the machine on needs the ROM from the state and then resets everything.
-  load();
+  restore(bytes);
   const problem = amiga.Module.ccall('wasm_power_on', 'string', ['number'], [1]);
   if (problem) throw new Error(`The emulator did not start: ${problem}`);
   amiga.wasm_run(); // starts the frame loop
-  load();
+  restore(bytes);
+  const press = key => {
+    amiga.Module._wasm_key(key, 1);
+    setTimeout(() => amiga.Module._wasm_key(key, 0), 80);
+  };
   // The first click only captures the mouse, and AMOS's title box would then swallow the first letter typed.
   // So that click also presses Up, which closes the box and does nothing else on an empty program.
-  const first = new AbortController();
-  amiga.document.addEventListener('keydown', () => first.abort(), { signal: first.signal });
-  amiga.document.addEventListener('click', () => {
-    first.abort();
-    amiga.Module._wasm_key(0x4C, 1);
-    setTimeout(() => amiga.Module._wasm_key(0x4C, 0), 80);
-  }, { signal: first.signal });
+  const titleBox = new AbortController();
+  amiga.document.addEventListener('click', () => { titleBox.abort(); press(0x4C); }, { signal: titleBox.signal });
+  let typed = false;
+  amiga.document.addEventListener('keydown', e => {
+    titleBox.abort();
+    if (!['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) typed = true;
+  });
+  // The emulator takes every key, Tab included, so the button needs a shortcut of its own.
+  amiga.document.addEventListener('keydown', e => {
+    if (!e.ctrlKey || e.key.toLowerCase() !== 'o') return;
+    e.preventDefault();
+    e.stopPropagation();
+    amiga.Module._wasm_key(0x63, 0); // Ctrl, because the file dialog swallows its release
+    $('file').click();
+  }, true);
+
   // Browsers allow sound only after a click or key press. Connecting again does nothing.
   for (const type of ['click', 'keydown'])
     amiga.document.addEventListener(type, () => amiga.connect_audio_processor().catch(console.error));
-  document.body.className = 'ready';
+
+  let opening = false;
+  async function openProgram(file) {
+    if (!file || opening) return;
+    opening = true;
+    $('note').textContent = '';
+    try {
+      const program = new Uint8Array(await file.arrayBuffer());
+      checkProgram(program);
+      $('note').textContent = `Opening ${file.name}…`;
+      const state = await download('load.bin');
+      insertProgram(state, program);
+      $('note').textContent = '';
+      // Asked last, so that nothing typed during the download is lost unasked.
+      if (typed && !confirm(`Open ${file.name}? What you typed in AMOS will be lost.`)) return;
+      titleBox.abort();
+      restore(state); // AMOS as it was with Program.AMOS typed into its Load box
+      press(0x44); // Return
+      typed = false;
+      document.title = `${file.name} · AMOS Professional`;
+    } catch (e) {
+      $('note').textContent = e.message;
+      console.error(e);
+    } finally {
+      opening = false;
+      frame.focus();
+    }
+  }
+  $('open').disabled = false;
+  $('open').onclick = () => $('file').click();
+  $('file').onchange = e => { open(e.target.files[0]); e.target.value = ''; };
+  open = openProgram;
+  acceptDrops(amiga.document);
+  document.body.classList.add('ready');
   frame.focus();
+  open(early);
 } catch (e) {
   status.textContent = e.message;
   console.error(e);
