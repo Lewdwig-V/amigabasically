@@ -2,6 +2,7 @@
 
 AMOS Professional in a browser tab, on vAmigaWeb and the AROS ROM. The page opens straight into the editor from a saved machine state.
 Drop a `.AMOS` file on it, or press "Open a program", and it loads into the editor.
+"Download program" saves what is in the editor as a `.AMOS` file.
 Your session is kept in the browser, so you can close the tab and carry on later.
 The listing, links to programs, the starter library and touch controls are not built yet.
 
@@ -32,6 +33,16 @@ The page then restores the state and presses Return.
 - Opening a program replaces the whole session. The page asks first if you have typed anything.
 - Programs can be up to 2 MB. Listings over 128 KB make AMOS ask whether to enlarge its buffer.
 - AMOS always shows the name as `Program.AMOS`. Files that a program loads from its own disk are not brought along.
+
+## How downloading works
+
+The page presses the keys for AMOS's own Save As, with the Amiga running as fast as it can, and `web/state.js` reads the new file off the disk inside the saved state.
+Then it puts the machine back as it was before. This takes about 6 seconds.
+
+- It only works in the editor. If a program is running or a box is open, the page says so and nothing changes.
+- The file is named after the one you opened, or `Program.AMOS`.
+- AMOS may write the banks in another order than the original file. Their contents stay the same.
+- While the screen holds the mouse, press Ctrl+S, or Esc first to free the mouse for the button.
 
 ## How the session is kept
 
