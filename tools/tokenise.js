@@ -86,8 +86,11 @@ function tokeniser(tokens) {
       else if ((m = /^\d+/.exec(rest))) { word(0x3E); long(Number(m[0])); at += m[0].length; }
       else if ((m = /^(xor|or|and|mod)(?![a-z0-9_])/.exec(rest))) { word(WORDS[m[0]]); at += m[0].length; }
       else if ((m = OPERATORS.find(([o]) => rest.startsWith(o)))) { word(m[1]); at += m[0].length; }
-      else if (at === indent && (m = /^([a-z_][a-z0-9_]*):/.exec(rest)) && !names.has(m[1])) { name(0x0C, m[1], 0); at += m[0].length; } // a label
-      else if ((m = longestFirst.find(([n]) => rest.startsWith(n) && !(/[a-z0-9]$/.test(n) && /^[a-z0-9_$#]/.test(rest.slice(n.length)))))) {
+      else if (at === indent && (m = /^([a-z_][a-z0-9_]*):/.exec(rest)) && !names.has(m[1])) { // a label, and after it a statement still starts
+        name(0x0C, m[1], 0);
+        at += m[0].length;
+        continue;
+      } else if ((m = longestFirst.find(([n]) => rest.startsWith(n) && !(/[a-z0-9]$/.test(n) && /^[a-z0-9_$#]/.test(rest.slice(n.length)))))) {
         const [extension, token] = (start ? m[1].instruction : m[1].function) ?? m[1].first;
         if (extension) { word(0x4E); bytes.push(extension, 0); word(token); }
         else { word(token); bytes.push(...Array(EXTRA[token] ?? 0).fill(0)); }
