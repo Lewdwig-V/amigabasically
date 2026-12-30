@@ -1,0 +1,157 @@
+Notices for the parts of AROS on this site that are not under the AROS Public License,
+or that carry a notice of their own. They are inside the saved machines state.bin and load.bin.
+
+
+1. cdrom.handler, the CD-ROM file system (in aros-ext.bin; source: rom/filesys/CDVDFS)
+   NON-COMMERCIAL USE ONLY
+
+   This code is (C) Copyright 1993,1994 by Frank Munkert.
+                (C) Copyright 2002-2026 The AROS Development Team
+   All rights reserved.
+   This software may be freely distributed and redistributed for
+   non-commercial purposes, provided this notice is included.
+
+
+
+2. ram.handler, the RAM disk (in aros-rom.bin; source: rom/filesys/ram and AROS-ram-handler-source.tar.gz)
+
+    Copyright (C) 2001-2008 Neil Cafferkey
+    Copyright (C) The AROS Development Team
+
+    This is free software under the GNU Lesser General Public License,
+    version 2.1 or (at your option) any later version. See LGPL-2.1.txt.
+
+
+3. The C library and utility.library (in aros-rom.bin; source: compiler/crt/stdc and rom/utility)
+   The University of California withdrew clause 3 of its licence, on advertising, on 22 July 1999.
+
+The file "memmove.c" (imported from FreeBSD; called bcopy.c there):
+
+    Copyright (c) 1990, 1993
+   	The Regents of the University of California.  All rights reserved.
+
+    This code is derived from software contributed to Berkeley by
+    Chris Torek.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions
+    are met:
+    1. Redistributions of source code must retain the above copyright
+       notice, this list of conditions and the following disclaimer.
+    2. Redistributions in binary form must reproduce the above copyright
+       notice, this list of conditions and the following disclaimer in the
+       documentation and/or other materials provided with the distribution.
+    3. All advertising materials mentioning features or use of this software
+       must display the following acknowledgement:
+   	This product includes software developed by the University of
+   	California, Berkeley and its contributors.
+    4. Neither the name of the University nor the names of its contributors
+       may be used to endorse or promote products derived from this software
+       without specific prior written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE REGENTS AND CONTRIBUTORS ``AS IS'' AND
+    ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+    IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+    ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE
+    FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+    DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+    OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+    HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+    LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+    OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+    SUCH DAMAGE.
+
+
+The files "strlcat.c" and "strlcpy.c" (imported from OpenBSD):
+
+    Copyright (c) 1998 Todd C. Miller <Todd.Miller@courtesan.com>
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions
+    are met:
+    1. Redistributions of source code must retain the above copyright
+       notice, this list of conditions and the following disclaimer.
+    2. Redistributions in binary form must reproduce the above copyright
+       notice, this list of conditions and the following disclaimer in the
+       documentation and/or other materials provided with the distribution.
+    3. The name of the author may not be used to endorse or promote products
+       derived from this software without specific prior written permission.
+
+    THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+    INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+    AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL
+    THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+    EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+    PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS;
+    OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+    WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+    OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
+    ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+4. Arc sine and arc cosine in mathtrans.library and mathieeedoubtrans.library
+   (source: workbench/libs/mathtrans and workbench/libs/mathieeedoubtrans)
+
+    ====================================================
+    Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+    Developed at SunSoft, a Sun Microsystems, Inc. business.
+    Permission to use, copy, modify, and distribute this
+    software is freely granted, provided that this notice
+    is preserved.
+    ====================================================
+
+
+5. zlib 1.3.1, in icon.library (in aros-ext.bin; source: workbench/libs/z, which fetches it from zlib's own site)
+
+    Copyright notice:
+
+     (C) 1995-2022 Jean-loup Gailly and Mark Adler
+
+      This software is provided 'as-is', without any express or implied
+      warranty.  In no event will the authors be held liable for any damages
+      arising from the use of this software.
+
+      Permission is granted to anyone to use this software for any purpose,
+      including commercial applications, and to alter it and redistribute it
+      freely, subject to the following restrictions:
+
+      1. The origin of this software must not be misrepresented; you must not
+         claim that you wrote the original software. If you use this software
+         in a product, an acknowledgment in the product documentation would be
+         appreciated but is not required.
+      2. Altered source versions must be plainly marked as such, and must not be
+         misrepresented as being the original software.
+      3. This notice may not be removed or altered from any source distribution.
+
+      Jean-loup Gailly        Mark Adler
+      jloup@gzip.org          madler@alumni.caltech.edu
+
+
+6. The Topaz font, AROS-default_font.c, and amos.woff2, which is made from it
+
+    The contents of these files are subject to the AROS Public License Version 1.1
+    (the "License"); you may not use these files except in compliance with the
+    License. You may obtain a copy of the License at
+    http://www.aros.org/license.html (here: AROS.txt)
+
+    Software distributed under the License is distributed on an "AS IS" basis,
+    WITHOUT WARRANTY OF ANY KIND, either express or implied. See the License for
+    the specific language governing rights and limitations under the License.
+
+    The Original Code is rom/graphics/default_font.c.
+    The Initial Developer of the Original Code is The AROS Development Team.
+    Copyright (C) 1995-2026 The AROS Development Team. All Rights Reserved.
+
+
+7. ACKNOWLEDGEMENTS, as AROS ships it. It covers all of AROS, also parts that are not here.
+
+    This product includes software developed by the University of California,
+    Berkeley and its contributors.
+
+    This software is based in part on the work of the Independent JPEG Group.
+
+    This software is based in part on the work of the FreeType Team.
+
+    This software is based in part on the work of Catharon Productions, Inc.

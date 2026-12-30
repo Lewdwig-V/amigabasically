@@ -1,9 +1,10 @@
 """Make web/amos.woff2, the 8x8 font of AMOS's editor, each dot twice as high as wide, as on its screen.
 
-usage: python tools/build_font.py CHARACTERS OUT.woff2   (pip install fonttools brotli)
-CHARACTERS holds 256 characters of 8 bytes, as AMOS keeps them in memory (T_JeuDefo in its +W.s).
-AMOS draws them with AROS's own Topaz, so they follow the AROS licence.
+usage: python tools/build_font.py web/licences/AROS-default_font.c web/amos.woff2   (pip install fonttools brotli)
+AMOS draws with the Topaz font of AROS (rom/graphics/default_font.c there), so the result is under
+the AROS Public License 1.1 as well, not the AGPL.
 """
+import re
 import sys
 
 from fontTools.fontBuilder import FontBuilder
@@ -41,12 +42,22 @@ def outline(rows):
     return pen.glyph()
 
 
+def read_characters(source):
+    """The 8 rows of each character from 32 to 255."""
+    text = re.sub(r'/\*.*?\*/', '', open(source, encoding='latin-1').read(), flags=re.S)
+    euro = dict(re.findall(r'#define (A4_\d) (0x\w+)', text.split('#else')[0]))  # AROS builds it this way
+    table = lambda name: [int(euro.get(value, value), 16) for value in
+                          re.search(name + r'\[\] = \{(.*?)\}', text, re.S)[1].replace(',', ' ').split()]
+    dots, places = table('topaz8_chardata'), table('topaz8_charloc')
+    assert len(dots) == 8 * 192, 'default_font.c changed'
+    return {32 + i: [dots[row * 192 + (place >> 16) // 8] for row in range(8)] for i, place in enumerate(places[:224])}
+
+
 def main(source, out):
-    data = open(source, 'rb').read()
-    assert len(data) == 2048, 'expected 256 characters of 8 bytes'
+    characters = read_characters(source)
     codes = [*range(32, 127), *range(160, 256)]
     names = {code: f'uni{code:04X}' for code in codes}
-    glyphs = {names[code]: outline(data[code * 8:code * 8 + 8]) for code in codes}
+    glyphs = {names[code]: outline(characters[code]) for code in codes}
     glyphs['.notdef'] = outline(bytes(8))
     font = FontBuilder(16 * DOT_X, isTTF=True)
     font.setupGlyphOrder(['.notdef', *names.values()])
@@ -54,7 +65,10 @@ def main(source, out):
     font.setupGlyf(glyphs)
     font.setupHorizontalMetrics({name: (8 * DOT_X, getattr(glyph, 'xMin', 0) or 0) for name, glyph in glyphs.items()})
     font.setupHorizontalHeader(ascent=BASE * DOT_Y, descent=-DOT_Y)
-    font.setupNameTable({'familyName': 'AMOS editor', 'styleName': 'Regular'})
+    font.setupNameTable({
+        'familyName': 'AMOS editor', 'styleName': 'Regular',
+        'copyright': 'Copyright (C) 1995-2026, The AROS Development Team. Converted from rom/graphics/default_font.c.',
+        'licenseDescription': 'AROS Public License 1.1'})
     font.setupOS2(sTypoAscender=BASE * DOT_Y, sTypoDescender=-DOT_Y, usWinAscent=BASE * DOT_Y, usWinDescent=DOT_Y)
     font.setupPost(isFixedPitch=1)
     font.font.flavor = 'woff2'
