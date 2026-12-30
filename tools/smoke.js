@@ -99,6 +99,13 @@ const [dist, out, program] = process.argv.slice(2);
     await page.keyboard.press('Control+l');
     await page.click('#hide');
     assert(!await page.isVisible('#listing'));
+
+    // Left Amiga and A, like AMOS's WB button, show the Workbench that is not there.
+    await amiga.evaluate(() => [[0x66, 1], [0x20, 1], [0x20, 0], [0x66, 0]].forEach(([key, down], i) => setTimeout(() => Module._wasm_key(key, down), i * 80)));
+    await page.waitForSelector('#guru', { timeout: 5000 });
+    await shot('4c-guru');
+    await page.click('#guru');
+    await page.waitForSelector('#guru', { state: 'hidden', timeout: 5000 });
     assert(await ramHas('KEPTMARK'));
     await page.waitForTimeout(4000); // kept 1 s after the last key
     assert.match(await page.textContent('#kept'), /is kept/);
