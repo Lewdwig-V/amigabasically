@@ -8,7 +8,7 @@
   @font-face { font-family: 'AMOS editor'; src: url(amos.woff2); }
   html, body { height: 100%; margin: 0; }
   body { display: flex; flex-direction: column; background: #000; color: #9cc; font: 14px/1.5 system-ui, sans-serif; }
-  main { flex: 1; display: flex; justify-content: center; position: relative; min-height: 0; container-type: size; }
+  main { flex: 1; display: flex; position: relative; min-height: 0; container-type: size; }
   #screen { flex: 1; position: relative; min-width: 0; min-height: 0; }
   iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }
   .ready iframe { visibility: visible; }
@@ -40,8 +40,8 @@
   #note { color: #ff5; }
   #note:empty, #kept:empty { display: none; }
   a { color: #ff5; }
-  /* The colours and the font of AMOS's own editor. */
-  #listing { flex: 0 1 42rem; min-width: 0; max-width: 40%; min-height: 0; display: flex; flex-direction: column; border: solid #000; border-width: 0 2px; background: #006b6b; color: #dfdfdf; font: 16px/16px 'AMOS editor', monospace; }
+  /* The colours and the font of AMOS's own editor. AMOS's picture is 1.296 times as wide as high, so on a wide window the listing gets the rest. */
+  #listing { flex: 0 1 max(min(42rem, 40%), 100cqw - 130cqh); box-sizing: border-box; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: solid #000; border-width: 0 2px; background: #006b6b; color: #dfdfdf; font: 16px/16px 'AMOS editor', monospace; }
   #listing[hidden] { display: none; }
   /* Sizes and colours as in AMOS's editor, whose dots are 1 px wide and 2 px high in this font: raised boxes on black, with a glint in the corner. */
   #listing header { display: flex; gap: 2px; padding: 2px 0; background: #000; }
@@ -61,9 +61,7 @@
   #text::-webkit-scrollbar-thumb:horizontal { min-width: 16px; border-width: 6px 0 5px; }
   #text::-webkit-scrollbar-corner { background: #006b6b; }
   #text::selection { background: #dfdfdf; color: #006b6b; }
-  /* AMOS's picture is 1.296 times as wide as high. Any more room would be a black gap before the listing. */
-  @media (orientation: landscape) { #screen:has(~ #listing:not([hidden])) { max-width: 130cqh; } }
-  @media (orientation: portrait) { main { flex-direction: column; } #listing { flex: 1; max-width: none; border-width: 2px 0; } }
+  @media (orientation: portrait) { main { flex-direction: column; } #listing { flex: 1; border-width: 2px 0; } }
   /* Holds nothing: it only makes a phone show its keyboard. 16px, or an iPhone zooms in on it. */
   #typing { position: absolute; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; resize: none; pointer-events: none; }
   #keys { display: none; gap: 4px; justify-content: center; padding: 4px; background: #033; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
