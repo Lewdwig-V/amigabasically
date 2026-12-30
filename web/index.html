@@ -277,6 +277,7 @@ try {
     amiga.document.addEventListener(type, () => amiga.connect_audio_processor().catch(console.error));
 
   let changes = 0, kept = 0, waitingSince, busy = false;
+  const unsent = [];
   function snapshot() {
     const { address, size } = JSON.parse(amiga.wasm_take_user_snapshot());
     const bytes = new Uint8Array(amiga.Module.HEAPU8.buffer, address, size).slice();
@@ -288,7 +289,7 @@ try {
     waitingSince = undefined;
     if (stopped) return;
     if (frame.inert) { due = setTimeout(keep, 1000); return; } // AMOS is saving a program
-    const bytes = snapshot(), about = { version, typed, name, link }, upTo = changes;
+    const bytes = snapshot(), about = { version, typed, name, link, unsent: [...unsent] }, upTo = changes;
     keeping = keeping.then(() => stopped || writeSession(bytes, about)).then(
       () => { kept = upTo; $('kept').textContent = 'Your session is kept in this browser.'; },
       e => { $('kept').textContent = 'Your session could not be kept in this browser.'; console.error(e); });
@@ -327,13 +328,22 @@ try {
   });
 
   // Keys that the page presses, one after the other, at a speed the Amiga can follow.
-  let sending = Promise.resolve(), machine = 0, deleting = 0;
+  let sending = Promise.resolve(), machine = 0;
   function send(job) {
     const at = machine;
     sending = sending.then(() => frame.inert || at !== machine || job()).catch(console.error).then(keepSoon); // inert: AMOS is saving a program
     keepSoon();
   }
-  const forgetTyping = () => { machine++; deleting = 0; }; // it was meant for the program that goes away
+  const forgetTyping = () => { machine++; unsent.length = 0; }; // it was meant for the program that goes away
+  // Typed text, which is kept with the session until the Amiga has it.
+  function sendKeys(keys) {
+    unsent.push(keys);
+    send(() => tap(keys, () => unsent.shift()));
+  }
+  if (start.version) {
+    releaseKeys(); // the session may have been kept in the middle of a key
+    start.unsent?.forEach(sendKeys);
+  }
 
   // The address names the program that is open, so it can be shared and reloading keeps the session.
   const addressOf = link => '?open=' + encodeURIComponent(link).replaceAll('%2F', '/');
@@ -401,14 +411,21 @@ try {
     while (now() >= start && now() < end) await new Promise(r => setTimeout(r, 10));
     amiga.Module._wasm_set_manual_warp(0);
   }
-  async function tap(...keys) {
-    for (const key of keys) { amiga.Module._wasm_key(key, 1); await run(0.04, false); }
-    for (const key of keys.reverse()) { amiga.Module._wasm_key(key, 0); await run(0.04, false); }
+  async function tap(keys, pressed) {
+    const at = machine;
+    for (const key of keys) {
+      if (at !== machine) return; // another program was opened
+      amiga.Module._wasm_key(key, 1);
+      if (key === keys.at(-1)) pressed?.();
+      await run(0.04, false);
+    }
+    if (at !== machine) return;
+    for (const key of [...keys].reverse()) { amiga.Module._wasm_key(key, 0); await run(0.04, false); }
   }
 
   // AMOS writes the file itself, with its own Save As, on a machine that is put back afterwards as it was.
   async function downloadProgram() {
-    await sending; // what was typed belongs in the file
+    for (let last; last !== sending;) await (last = sending); // what was typed belongs in the file
     if (busy) return;
     if (!changes && !start.version) { $('note').textContent = 'There is no program to download yet.'; return; }
     releaseKeys();
@@ -423,9 +440,9 @@ try {
     try {
       const digit = [1, 2, 3, 4, 5, 6, 7, 8, 9].find(n => !hasFile(before, `dl${n}.amos`)); // never the visitor's own file
       const file = `dl${digit}.amos`;
-      await tap(0x67, 0x60, 0x21); // Amiga+Shift+S
+      await tap([0x67, 0x60, 0x21]); // Amiga+Shift+S
       await run(40); // AROS draws the box slowly
-      for (const key of [0x22, 0x28, digit, 0x39, 0x20, 0x37, 0x18, 0x21, 0x44]) await tap(key); // the name and Return
+      for (const key of [0x22, 0x28, digit, 0x39, 0x20, 0x37, 0x18, 0x21, 0x44]) await tap([key]); // the name and Return
       for (let tries = 0; tries < 15 && !program; tries++) {
         await run(2);
         program = readProgram(snapshot(), file);
@@ -474,7 +491,7 @@ try {
   }
   $('run').onclick = () => {
     if (busy) return;
-    send(() => tap(0x50)); // F1, after what is still being typed
+    send(() => tap([0x50])); // F1, after what is still being typed
     amiga.connect_audio_processor().catch(console.error);
     frame.focus();
   };
@@ -519,21 +536,21 @@ try {
   $('faster').disabled = false;
 
   function sendText(text) {
+    if (frame.inert) return;
     typed = true;
     // Phones like to replace quotes and dashes.
     for (const c of text.replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/…/g, '...').replace(/\u00A0/g, ' '))
-      if (KEYS[c]) send(() => tap(...KEYS[c]));
+      if (KEYS[c]) sendKeys(KEYS[c]);
   }
   const field = $('typing'), EMPTY = 'x'; // something to delete, or some keyboards do not report Backspace
   let before = field.value = EMPTY;
   field.addEventListener('beforeinput', e => {
     if (!e.cancelable || e.isComposing) return; // then 'input' tells what happened
-    if (e.inputType === 'insertText' || e.inputType === 'insertFromPaste') sendText(e.data ?? '');
+    if (e.inputType === 'insertText' && e.data !== null) sendText(e.data);
     else if (e.inputType === 'insertLineBreak') sendText('\n');
     else if (e.inputType.startsWith('delete')) {
       // A held Backspace comes faster than the Amiga takes it, and must stop when the finger lifts.
-      const at = machine;
-      if (deleting < 3) { deleting++; typed = true; send(async () => { await tap(...KEYS['\b']); if (at === machine) deleting--; }); }
+      if (unsent.filter(keys => keys === KEYS['\b']).length < 2) sendText('\b');
     }
     else return;
     e.preventDefault();
@@ -577,13 +594,14 @@ try {
       });
       if (keys[0] === 0x42) typed = true; // Tab; the others change nothing in the program
       send(async () => {
-        for (const key of keys) { amiga.Module._wasm_key(key, 1); await run(0.04, false); }
+        const at = machine;
+        for (const key of keys) if (at === machine) { amiga.Module._wasm_key(key, 1); await run(0.04, false); }
         await up;
         for (const key of keys) amiga.Module._wasm_key(key, 0);
         await run(0.04, false);
       });
     };
-    button.onclick = e => { if (!e.detail) { typed ||= keys[0] === 0x42; send(() => tap(...keys)); } }; // from a screen reader or a real keyboard
+    button.onclick = e => { if (!e.detail) { typed ||= keys[0] === 0x42; send(() => tap(keys)); } }; // from a screen reader or a real keyboard
   }
 
   // The listing follows the program in AMOS's memory. AMOS stores a line there once the cursor leaves it.
