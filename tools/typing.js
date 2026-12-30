@@ -164,6 +164,13 @@ const ON_DESKTOP = {
     await send('keyUp', '&', 'Digit1', SHIFT);
     await send('keyUp', 'Shift', 'ShiftRight');
     assert.deepEqual(await amiga.evaluate(() => [...down]), [], 'keys left down');
+    // And one that comes and goes during such a character must not take its Shift away.
+    await send('keyDown', '&', 'Digit1');
+    await send('rawKeyDown', 'Shift', 'ShiftLeft', SHIFT);
+    await send('keyUp', 'Shift', 'ShiftLeft');
+    assert.deepEqual((await amiga.evaluate(() => [...down])).sort(), [0x07, 0x60].sort(), '& is Shift and 7');
+    await send('keyUp', '&', 'Digit1');
+    assert.deepEqual(await amiga.evaluate(() => [...down]), [], 'keys left down');
   },
   async 'asking before work is lost'(page) {
     const asked = [];
