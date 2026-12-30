@@ -13,6 +13,9 @@ export const OPERATORS = { // Dtk_Operateurs
   0xFF3E: ' xor ', 0xFF4C: ' or ', 0xFF58: ' and ', 0xFF66: '<>', 0xFF70: '><', 0xFF7A: '<=', 0xFF84: '=<', 0xFF8E: '>=', 0xFF98: '=>',
   0xFFA2: '=', 0xFFAC: '<', 0xFFB6: '>', 0xFFC0: '+', 0xFFCA: '-', 0xFFD4: ' mod ', 0xFFE2: '*', 0xFFEC: '/', 0xFFF6: '^',
 };
+// In the editor's window: whether its current line was edited and not stored yet (Edt_LEdited). In the program: whether it was changed since
+// it was opened or saved (Prg_Change).
+const EDITED = 74, CHANGED = 31;
 // Bytes that follow a token (TInst). The others have none.
 export const EXTRA = { 0x23C: 2, 0x250: 2, 0x268: 2, 0x27E: 2, 0x2BE: 2, 0x2D0: 2, 0x25A4: 2, 0x404: 2, 0x290: 4, 0x29E: 4, 0x316: 4, 0x376: 8,
   0x2A40: 6, 0x2A4A: 6, 0x2A54: 6, 0x2A64: 6 };
@@ -46,6 +49,21 @@ export function findTables(peek) {
 export function readBytes(peek, tables) {
   const found = tables !== undefined && listingAt(reader(peek), tables);
   return found ? Uint8Array.from({ length: found.end - found.start }, (_, i) => peek(found.start + i)) : undefined;
+}
+
+// Whether the program in the editor has changes that AMOS has not saved, or undefined if AMOS is not at `tables` any more.
+// AMOS keeps account of that itself, for its own question before it closes a program.
+export function isChanged(peek, tables) {
+  const memory = reader(peek);
+  if (tables === undefined || !listingAt(memory, tables)) return;
+  const window = memory.long(tables + TO_WINDOW);
+  return memory.word(window + EDITED) !== 0 || memory.byte(memory.long(window + 4) + CHANGED) !== 0;
+}
+
+// Whether a program is running (Edt_Runned), or undefined if AMOS is not at `tables` any more.
+export function isRunning(peek, tables) {
+  const memory = reader(peek);
+  if (tables !== undefined && listingAt(memory, tables)) return memory.long(tables + TO_WINDOW + 4) !== 0;
 }
 
 // Whether AMOS has gone to the back and shows the Workbench, or undefined if AMOS is not at `tables` any more.
