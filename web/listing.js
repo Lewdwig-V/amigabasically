@@ -7,6 +7,8 @@ const REM = 0x64A, PROCEDURE = 0x376, EXTENSION = 0x4E;
 const TO_WINDOW = 0xB96;
 // And to the byte that says whether AMOS's screens are in front, with one after it that is set during the switch (T_AMOSHere).
 const TO_IN_FRONT = -174;
+// And to AMOS's mouse position, in half pixels (T_MouseX, then T_MouseY), and to the menu command under it (MnZoAct, then MnAct).
+const TO_MOUSE = -5528, TO_COMMAND = 1888;
 const OPERATORS = { // Dtk_Operateurs
   0xFF3E: ' xor ', 0xFF4C: ' or ', 0xFF58: ' and ', 0xFF66: '<>', 0xFF70: '><', 0xFF7A: '<=', 0xFF84: '=<', 0xFF8E: '>=', 0xFF98: '=>',
   0xFFA2: '=', 0xFFAC: '<', 0xFFB6: '>', 0xFFC0: '+', 0xFFCA: '-', 0xFFD4: ' mod ', 0xFFE2: '*', 0xFFEC: '/', 0xFFF6: '^',
@@ -50,6 +52,25 @@ export function readBytes(peek, tables) {
 export function workbenchShows(peek, tables) {
   const memory = reader(peek);
   if (tables !== undefined && listingAt(memory, tables)) return memory.word(tables + TO_IN_FRONT) === 0;
+}
+
+// Puts AMOS's mouse pointer at a hardware coordinate. AMOS itself keeps it inside its limits. True unless AMOS is not at `tables` any more.
+export function movePointer(peek, poke, tables, x, y) {
+  if (tables === undefined || !listingAt(reader(peek), tables)) return;
+  [x, y].forEach((value, i) => {
+    const half = Math.max(0, Math.round(value * 2)), at = tables + TO_MOUSE + i * 2;
+    poke(at, half >> 8);
+    poke(at + 1, half & 255);
+  });
+  return true;
+}
+
+// Whether the pointer is on a menu command. A title, or an entry that opens a further menu, is not one.
+export function onCommand(peek, tables) {
+  const memory = reader(peek);
+  if (tables === undefined || !listingAt(memory, tables)) return;
+  const entry = memory.long(tables + TO_COMMAND + 2);
+  return memory.word(tables + TO_COMMAND) !== 0 && inside(entry) && memory.long(entry + 8) === 0; // MnLat, the menu it opens
 }
 
 // AMOS capitalises each word, but not after a space at the start.

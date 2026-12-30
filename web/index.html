@@ -101,6 +101,7 @@
   <button id="examples" disabled>Examples and games <span>(Ctrl+E)</span></button>
   <button id="run" disabled>Run <span>(F1)</span></button>
   <button id="keyboard" hidden>Keyboard</button>
+  <button id="menu" aria-pressed="false" hidden>Menu</button>
   <button id="joystick" aria-pressed="false" disabled>Joystick <span>(Ctrl+J)</span></button>
   <button id="faster" aria-pressed="false" disabled>Faster Amiga <span>(Ctrl+G)</span></button>
   <button id="list" aria-pressed="false" aria-controls="listing" disabled>Listing <span>(Ctrl+L)</span></button>
@@ -116,7 +117,7 @@
 <noscript>This page needs JavaScript.</noscript>
 <script type="module">
 import { checkProgram, hasFile, insertProgram, readProgram } from './state.js';
-import { findTables, listingText, readBytes, workbenchShows } from './listing.js';
+import { findTables, listingText, movePointer, onCommand, readBytes, workbenchShows } from './listing.js';
 const $ = id => document.getElementById(id);
 const status = $('status'), frame = $('amiga');
 // The Amiga's key for each character, with Shift (0x60) in front where it needs that. AMOS runs with the American layout.
@@ -317,6 +318,8 @@ try {
   // The page never sees a key come up once it has lost the focus, so AMOS would think it is still held,
   // also in the kept session: Ctrl+W closes the tab with Ctrl down.
   function releaseKeys() {
+    holdMenu(false);
+    mouseButton(1, false);
     for (let key = 0; key < 0x68; key++) amiga.Module._wasm_key(key, 0);
     for (const part of ['X', 'Y', 'FIRE']) amiga.emit_joystick_cmd(`2RELEASE_${part}`);
   }
@@ -366,6 +369,7 @@ try {
       titleBox.abort();
       const fast = isFast();
       forgetTyping();
+      holdMenu(false);
       restore(state); // AMOS as it was with Program.AMOS typed into its Load box
       setFast(fast);
       press(0x44); // Return
@@ -482,10 +486,20 @@ try {
     menu.onchange();
   };
   const touchHelp = () => joystick() ? 'Joystick: slide on the left half to move, touch the right half to fire.'
-    : 'Mouse: slide on the left half to move, touch the lower right to click, the upper right for the right button.';
+    : 'Tap to click. For a menu, touch Menu, then tap its title and a command.';
   if (touch) {
     amiga.left_handed = false; // the emulator starts with the halves swapped
     $('note').textContent = lost + touchHelp();
+    // Before the emulator's own touch pad, which would take the upper right, where AMOS has its buttons, for the right mouse button.
+    for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'])
+      amiga.document.addEventListener(type, touchMouse, { capture: true, passive: false });
+    $('menu').hidden = false;
+    $('menu').onclick = () => {
+      if (frame.inert) return;
+      closeTitleBox();
+      if (joystick()) useJoystick(false);
+      holdMenu(!menuHeld());
+    };
     // The emulator only knows touches that end; one that the system cancels would stay held.
     amiga.document.addEventListener('touchcancel', e => e.target.dispatchEvent(
       new amiga.TouchEvent('touchend', { bubbles: true, cancelable: true, changedTouches: [...e.changedTouches] })));
@@ -497,6 +511,63 @@ try {
     frame.focus();
   };
   $('run').disabled = false;
+  function closeTitleBox() {
+    if (titleBox.signal.aborted) return false;
+    titleBox.abort();
+    press(0x4C);
+    return true;
+  }
+
+  // On a touch screen a finger is the mouse. AMOS opens its menus while the right button is held, so "Menu" holds it
+  // until a command is chosen or "Menu" is touched again.
+  function mouseButton(button, down) { amiga.Module._wasm_mouse_button(1, button, down ? 1 : 0); }
+  function menuHeld() { return $('menu').getAttribute('aria-pressed') === 'true'; }
+  function holdMenu(on) {
+    mouseButton(3, on);
+    $('menu').setAttribute('aria-pressed', on);
+  }
+  function pointAt({ clientX, clientY }) {
+    const canvas = amiga.document.getElementById('canvas').getBoundingClientRect();
+    // The part of the picture that the emulator shows. These are not properties of its window.
+    const [left, top, width, height] = amiga.eval('[xOff, yOff, clipped_width, clipped_height]');
+    const x = (left + (clientX - canvas.left) / canvas.width * width) / 4 + 35; // 4 dots to a pixel, and the picture starts at 35
+    const y = top + (clientY - canvas.top) / canvas.height * height;
+    fromAmos((peek, tables) => movePointer(peek, amiga.Module._wasm_poke, tables, x, y));
+  }
+  let finger, clicking = Promise.resolve(); // one click after the other, each long enough for AMOS to see
+  function touchMouse(e) {
+    if (joystick()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (frame.inert) return;
+    const at = machine, then = job => { clicking = clicking.then(() => at === machine && job()).catch(console.error); };
+    if (e.type === 'touchstart') {
+      if (document.activeElement !== field) frame.focus();
+      if (finger || closeTitleBox()) return;
+      const touched = finger = { id: e.changedTouches[0].identifier, at: e.changedTouches[0] };
+      then(async () => {
+        touched.pointed = true;
+        pointAt(touched.at);
+        await run(0.06, false); // AMOS has to be there before the button goes down
+        if (menuHeld()) return;
+        mouseButton(1, true);
+        await run(0.1, false);
+      });
+      return;
+    }
+    const touch = [...e.changedTouches].find(t => t.identifier === finger?.id);
+    if (!touch) return;
+    finger.at = touch;
+    if (e.type === 'touchmove') { if (finger.pointed) pointAt(touch); return; }
+    finger = undefined;
+    then(async () => {
+      mouseButton(1, false);
+      if (menuHeld()) await run(0.4, false); // AMOS draws the menu first
+      if (menuHeld() && !finger && fromAmos(onCommand)) holdMenu(false); // which chooses it
+      await run(0.06, false);
+    });
+  }
+
   let controller = 'none'; // or its number
   function useJoystick(on) {
     releaseKeys();
@@ -580,7 +651,7 @@ try {
   $('keyboard').disabled = false;
   $('keyboard').onclick = () => {
     if (frame.inert) return;
-    if (!titleBox.signal.aborted) { titleBox.abort(); press(0x4C); } // it would swallow the first letter
+    closeTitleBox(); // it would swallow the first letter
     field.focus({ preventScroll: true });
     amiga.connect_audio_processor().catch(console.error);
   };
@@ -672,7 +743,7 @@ try {
   $('list').disabled = false;
   if (!touch && matchMedia('(min-width: 1200px)').matches) toggleListing(true); // room for both
   $('examples').onclick = () => {
-    amiga.document.exitPointerLock();
+    amiga.document.exitPointerLock?.(); // iPhones have none
     if (!$('library').open) $('library').showModal();
   };
   $('library').onclose = () => frame.focus();
