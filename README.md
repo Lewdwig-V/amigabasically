@@ -78,7 +78,7 @@ Characters that an American Amiga keyboard lacks, such as £ and ä, do nothing.
 
 ## How pasting works
 
-Ctrl+V types the text into the editor key by key, about 40 characters a second, and AMOS formats it as if you had typed it. Esc stops that.
+Ctrl+V puts the text into the editor, about a thousand characters a second, and AMOS formats it as if you had typed it. Esc stops that. For each line the page presses only the first and the last key and writes the rest into the line that AMOS is editing, in the Amiga's memory. Where AMOS is not in its editor, such as in a file box, it presses every key, about 40 a second. AMOS's Undo takes a paste back, except for the rest of its first line.
 Characters that an American Amiga keyboard lacks are left out.
 
 ## How touch works
