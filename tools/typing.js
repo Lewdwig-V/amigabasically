@@ -90,7 +90,8 @@ const ON_DESKTOP = {
   async 'pasting a program'(page) {
     await press(page, 'ArrowUp');
     await page.waitForTimeout(500);
-    await page.evaluate(text => navigator.clipboard.writeText(text), PASTED.replaceAll('\n', '\r\n'));
+    const copied = PASTED.replaceAll('\n', '\r\n').replaceAll('   ', '\t').replace('Print "Big"', 'Print\t"\bBig"');
+    await page.evaluate(text => navigator.clipboard.writeText(text), copied);
     // Text that is written while AMOS draws the line gets cut off, but only now and then. So look at how long the cursor has stood still.
     const amiga = page.frame({ url: /emulator/ });
     await amiga.evaluate(async () => {
