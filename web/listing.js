@@ -48,7 +48,11 @@ export function readBytes(peek, tables) {
 const capitals = name => name[0].toUpperCase() + name.slice(1).replace(/ [a-z]/g, s => s.toUpperCase());
 
 // A name and its type: I is an instruction, V a variable, O an operator, a digit a function.
-function tokenName({ byte }, table, token) {
+function tokenName(memory, table, token) {
+  const byte = at => {
+    if (at < 0 || at >= MEMORY) throw new RangeError('unknown token'); // damaged program: without this the loops never end
+    return memory.byte(at);
+  };
   let at = table + 4 + (token << 16 >> 16), end = at;
   while (byte(end) < 128) end++;
   const type = String.fromCharCode(byte(end + 1));
