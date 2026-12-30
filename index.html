@@ -58,6 +58,12 @@
   /* AMOS's picture is 1.296 times as wide as high. Any more room would be a black gap before the listing. */
   @media (orientation: landscape) { #screen:has(~ #listing:not([hidden])) { max-width: 130cqh; } }
   @media (orientation: portrait) { main { flex-direction: column; } #listing { flex: 1; max-width: none; border-width: 2px 0; } }
+  /* Holds nothing: it only makes a phone show its keyboard. 16px, or an iPhone zooms in on it. */
+  #typing { position: absolute; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; resize: none; pointer-events: none; }
+  #keys { display: none; gap: 4px; justify-content: center; padding: 4px; background: #033; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  #keys button { flex: 1; max-width: 5rem; padding: 0; }
+  .typing #keys { display: flex; }
+  .typing footer, .typing #listing { display: none; }
   @media (pointer: coarse) { button, #listing header > * { min-height: 2.5rem; } button span { display: none; } }
   dialog { max-width: 44rem; background: #033; color: #9cc; border: 1px solid #9cc; }
   dialog::backdrop { background: #000a; }
@@ -68,6 +74,7 @@
   <div id="screen">
   <iframe id="amiga" title="AMOS Professional running on an emulated Amiga" allow="autoplay; gamepad; fullscreen"></iframe>
   <button id="guru" hidden><b>Software Failure.&nbsp; Press left mouse button to continue.<br>Guru Meditation #414D4F53.50524F21</b></button>
+  <textarea id="typing" aria-label="Type into AMOS" tabindex="-1" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
   <p id="status" role="status">Loading AMOS Professional…</p>
   <!-- One part for each of the two big downloads. The build puts their sizes here, because a host that compresses them hides them. -->
   <progress id="progress" max="2" value="0" data-state="2572664" data-emulator="11534224" aria-label="Loading"></progress>
@@ -77,11 +84,23 @@
     <pre id="text" tabindex="0"></pre>
   </section>
 </main>
+<div id="keys">
+  <button data-keys="0x45">Esc</button>
+  <button data-keys="0x42">Tab</button>
+  <button data-keys="0x50" aria-label="F1, run">F1</button>
+  <button data-keys="0x63 0x33" aria-label="Stop, Ctrl and C">Stop</button>
+  <button data-keys="0x4F" aria-label="Left">←</button>
+  <button data-keys="0x4C" aria-label="Up">↑</button>
+  <button data-keys="0x4D" aria-label="Down">↓</button>
+  <button data-keys="0x4E" aria-label="Right">→</button>
+  <button id="typed">Done</button>
+</div>
 <footer>
   <button id="open" disabled>Open a program… <span>(Ctrl+O)</span></button>
   <input id="file" type="file" hidden>
   <button id="examples" disabled>Examples and games <span>(Ctrl+E)</span></button>
   <button id="run" disabled>Run <span>(F1)</span></button>
+  <button id="keyboard" hidden>Keyboard</button>
   <button id="joystick" aria-pressed="false" disabled>Joystick <span>(Ctrl+J)</span></button>
   <button id="faster" aria-pressed="false" disabled>Faster Amiga <span>(Ctrl+G)</span></button>
   <button id="list" aria-pressed="false" aria-controls="listing" disabled>Listing <span>(Ctrl+L)</span></button>
@@ -100,6 +119,11 @@ import { checkProgram, hasFile, insertProgram, readProgram } from './state.js';
 import { findTables, listingText, readBytes, workbenchShows } from './listing.js';
 const $ = id => document.getElementById(id);
 const status = $('status'), frame = $('amiga');
+// The Amiga's key for each character, with Shift (0x60) in front where it needs that. AMOS runs with the American layout.
+const KEYS = { ' ': [0x40], '\b': [0x41], '\t': [0x42], '\n': [0x44] };
+for (const [first, plain, shifted] of [[0x00, '`1234567890-=\\', '~!@#$%^&*()_+|'], [0x10, 'qwertyuiop[]', 'QWERTYUIOP{}'],
+  [0x20, "asdfghjkl;'", 'ASDFGHJKL:"'], [0x31, 'zxcvbnm,./', 'ZXCVBNM<>?']])
+  for (let i = 0; i < plain.length; i++) { KEYS[plain[i]] = [first + i]; KEYS[shifted[i]] = [0x60, first + i]; }
 const touch = matchMedia('(pointer: coarse)').matches; // a phone or tablet
 
 // Moves the progress bar while a response arrives. It reads a copy: the browser only caches the compiled emulator with the original.
@@ -217,7 +241,7 @@ try {
   const modifiers = ['Control', 'Shift', 'Alt', 'Meta'];
   let typed = false, name;
   const setName = to => { name = to; document.title = `${name} · AMOS Professional`; $('text').scrollTo(0, 0); };
-  const joystick = () => amiga.port2 !== 'none';
+  const joystick = () => ['keys', 'touch'].includes(amiga.port2); // otherwise a controller or nothing
   // The machine itself knows its speed, so a kept session does too. 28 MHz is about an Amiga 3000; 0 is the usual 7 MHz.
   const isFast = () => amiga.wasm_get_config_item('CPU.OVERCLOCKING') > 0;
   function setFast(on) {
@@ -253,6 +277,7 @@ try {
     amiga.document.addEventListener(type, () => amiga.connect_audio_processor().catch(console.error));
 
   let changes = 0, kept = 0, waitingSince, busy = false;
+  const unsent = [];
   function snapshot() {
     const { address, size } = JSON.parse(amiga.wasm_take_user_snapshot());
     const bytes = new Uint8Array(amiga.Module.HEAPU8.buffer, address, size).slice();
@@ -264,7 +289,7 @@ try {
     waitingSince = undefined;
     if (stopped) return;
     if (frame.inert) { due = setTimeout(keep, 1000); return; } // AMOS is saving a program
-    const bytes = snapshot(), about = { version, typed, name, link }, upTo = changes;
+    const bytes = snapshot(), about = { version, typed, name, link, unsent: [...unsent] }, upTo = changes;
     keeping = keeping.then(() => stopped || writeSession(bytes, about)).then(
       () => { kept = upTo; $('kept').textContent = 'Your session is kept in this browser.'; },
       e => { $('kept').textContent = 'Your session could not be kept in this browser.'; console.error(e); });
@@ -302,6 +327,24 @@ try {
     keep();
   });
 
+  // Keys that the page presses, one after the other, at a speed the Amiga can follow.
+  let sending = Promise.resolve(), machine = 0;
+  function send(job) {
+    const at = machine;
+    sending = sending.then(() => frame.inert || at !== machine || job()).catch(console.error).then(keepSoon); // inert: AMOS is saving a program
+    keepSoon();
+  }
+  const forgetTyping = () => { machine++; unsent.length = 0; }; // it was meant for the program that goes away
+  // Typed text, which is kept with the session until the Amiga has it.
+  function sendKeys(keys) {
+    unsent.push(keys);
+    send(() => tap(keys, () => unsent.shift()));
+  }
+  if (start.version) {
+    releaseKeys(); // the session may have been kept in the middle of a key
+    start.unsent?.forEach(sendKeys);
+  }
+
   // The address names the program that is open, so it can be shared and reloading keeps the session.
   const addressOf = link => '?open=' + encodeURIComponent(link).replaceAll('%2F', '/');
   const showLink = () => history.replaceState(null, '', link ? addressOf(link) : location.pathname);
@@ -322,6 +365,7 @@ try {
       if (typed && !confirm(`Open ${file.name}? What you typed in AMOS will be lost.`)) { showLink(); return; }
       titleBox.abort();
       const fast = isFast();
+      forgetTyping();
       restore(state); // AMOS as it was with Program.AMOS typed into its Load box
       setFast(fast);
       press(0x44); // Return
@@ -362,18 +406,27 @@ try {
   // Let the Amiga run for some emulated seconds, as fast as the computer allows if asked.
   async function run(seconds, fast = true) {
     const now = () => Number(amiga.Module._wasm_get_cpu_cycles()) / 7093790;
-    const end = now() + seconds;
+    const start = now(), end = start + seconds;
     amiga.Module._wasm_set_manual_warp(fast ? 1 : 0);
-    while (now() < end) await new Promise(r => setTimeout(r, 10));
+    while (now() >= start && now() < end) await new Promise(r => setTimeout(r, 10));
     amiga.Module._wasm_set_manual_warp(0);
   }
-  async function tap(...keys) {
-    for (const key of keys) { amiga.Module._wasm_key(key, 1); await run(0.04, false); }
-    for (const key of keys.reverse()) { amiga.Module._wasm_key(key, 0); await run(0.04, false); }
+  async function tap(keys, pressed) {
+    const at = machine;
+    for (let n = 1; n <= keys.length; n++) {
+      if (at !== machine) return; // another program was opened
+      // The earlier ones too, because leaving the page lets go of Shift. Pressing a held key does nothing.
+      for (const key of keys.slice(0, n)) amiga.Module._wasm_key(key, 1);
+      if (n === keys.length) pressed?.();
+      await run(0.04, false);
+    }
+    if (at !== machine) return;
+    for (const key of [...keys].reverse()) { amiga.Module._wasm_key(key, 0); await run(0.04, false); }
   }
 
   // AMOS writes the file itself, with its own Save As, on a machine that is put back afterwards as it was.
   async function downloadProgram() {
+    for (let last; last !== sending;) await (last = sending); // what was typed belongs in the file
     if (busy) return;
     if (!changes && !start.version) { $('note').textContent = 'There is no program to download yet.'; return; }
     releaseKeys();
@@ -388,9 +441,9 @@ try {
     try {
       const digit = [1, 2, 3, 4, 5, 6, 7, 8, 9].find(n => !hasFile(before, `dl${n}.amos`)); // never the visitor's own file
       const file = `dl${digit}.amos`;
-      await tap(0x67, 0x60, 0x21); // Amiga+Shift+S
+      await tap([0x67, 0x60, 0x21]); // Amiga+Shift+S
       await run(40); // AROS draws the box slowly
-      for (const key of [0x22, 0x28, digit, 0x39, 0x20, 0x37, 0x18, 0x21, 0x44]) await tap(key); // the name and Return
+      for (const key of [0x22, 0x28, digit, 0x39, 0x20, 0x37, 0x18, 0x21, 0x44]) await tap([key]); // the name and Return
       for (let tries = 0; tries < 15 && !program; tries++) {
         await run(2);
         program = readProgram(snapshot(), file);
@@ -425,6 +478,7 @@ try {
   const plugIn = (port, what) => { // through the emulator's own hidden menu
     const menu = amiga.document.getElementById(port);
     menu.value = what;
+    if (menu.value !== what) { menu.add(new Option(what, what)); menu.value = what; } // a controller
     menu.onchange();
   };
   const touchHelp = () => joystick() ? 'Joystick: slide on the left half to move, touch the right half to fire.'
@@ -438,20 +492,36 @@ try {
   }
   $('run').onclick = () => {
     if (busy) return;
-    press(0x50); // F1
-    keepSoon();
+    send(() => tap([0x50])); // F1, after what is still being typed
     amiga.connect_audio_processor().catch(console.error);
     frame.focus();
   };
   $('run').disabled = false;
-  $('joystick').onclick = () => {
-    if (frame.inert) return; // AMOS is saving a program
+  let controller = 'none'; // or its number
+  function useJoystick(on) {
     releaseKeys();
-    const on = !joystick();
     // Both ports share the touch screen, so there the joystick takes the place of the mouse.
     if (on) plugIn('port2', touch ? 'touch' : 'keys');
-    else { plugIn('port2', 'none'); if (touch) plugIn('port1', 'mouse touchpad'); }
+    else { plugIn('port2', controller); if (touch) plugIn('port1', 'mouse touchpad'); }
     $('joystick').setAttribute('aria-pressed', on);
+  }
+  // A controller works as soon as one of its buttons is pressed; browsers hide it until then.
+  // Asked for instead of waiting for the event, which not every browser sends to a frame.
+  setInterval(() => {
+    if (frame.inert) return;
+    // The one in use, because one press reveals them all, and also things that only look like a controller.
+    const pads = [...amiga.navigator.getGamepads?.() ?? []].filter(pad => pad?.connected);
+    const pad = pads.find(pad => pad.buttons.some(button => button.pressed)) ?? pads.find(pad => String(pad.index) === controller) ?? pads[0];
+    const found = String(pad?.index ?? 'none');
+    if (found === controller) return;
+    controller = found;
+    if (found !== 'none' || !joystick()) useJoystick(false);
+    $('note').textContent = found === 'none' ? 'The controller is gone.' : 'The controller is the joystick now. Any button fires.';
+  }, 500);
+  $('joystick').onclick = () => {
+    if (frame.inert) return; // AMOS is saving a program
+    const on = !joystick();
+    useJoystick(on);
     $('note').textContent = touch ? touchHelp() : on ? 'The arrow keys move and Space fires.' : '';
     frame.focus();
   };
@@ -465,6 +535,78 @@ try {
     frame.focus();
   };
   $('faster').disabled = false;
+
+  // What the Amiga can type of a text. Phones like to replace quotes and dashes.
+  const typeable = text => [...text.replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/…/g, '...').replace(/\u00A0/g, ' ')]
+    .filter(c => KEYS[c]).join('');
+  function sendText(text) {
+    if (frame.inert) return;
+    typed = true;
+    for (const c of typeable(text)) sendKeys(KEYS[c]);
+  }
+  const field = $('typing'), EMPTY = 'x'; // something to delete, or some keyboards do not report Backspace
+  let before = field.value = EMPTY;
+  field.addEventListener('beforeinput', e => {
+    if (!e.cancelable || e.isComposing) return; // then 'input' tells what happened
+    if (e.inputType === 'insertText' && e.data !== null) sendText(e.data);
+    else if (e.inputType === 'insertLineBreak') sendText('\n');
+    else if (e.inputType.startsWith('delete')) {
+      // A held Backspace comes faster than the Amiga takes it, and must stop when the finger lifts.
+      if (unsent.filter(keys => keys === KEYS['\b']).length < 2) sendText('\b');
+    }
+    else return;
+    e.preventDefault();
+  });
+  // Android's keyboards compose whole words in the field, so what changed there is typed again.
+  const empty = () => { before = field.value = EMPTY; };
+  field.addEventListener('input', e => {
+    const now = typeable(field.value);
+    let same = 0;
+    while (same < before.length && before[same] === now[same]) same++;
+    sendText('\b'.repeat(before.length - same) + now.slice(same));
+    before = now;
+    if (!e.isComposing) empty();
+  });
+  field.addEventListener('compositionend', empty);
+  // The keyboard covers the page without making it smaller, so the page does that itself.
+  const fit = () => {
+    const on = document.activeElement === field;
+    document.body.classList.toggle('typing', on);
+    document.body.style.height = on ? `${visualViewport.height}px` : '';
+    if (on) scrollTo(0, 0);
+  };
+  field.onfocus = field.onblur = visualViewport.onresize = visualViewport.onscroll = fit;
+  $('keyboard').hidden = !touch;
+  $('keyboard').disabled = false;
+  $('keyboard').onclick = () => {
+    if (frame.inert) return;
+    if (!titleBox.signal.aborted) { titleBox.abort(); press(0x4C); } // it would swallow the first letter
+    field.focus({ preventScroll: true });
+    amiga.connect_audio_processor().catch(console.error);
+  };
+  $('typed').onclick = () => { field.blur(); frame.focus(); };
+  for (const button of document.querySelectorAll('#keys button')) {
+    button.onmousedown = e => e.preventDefault(); // or the keyboard goes away
+    if (!button.dataset.keys) continue;
+    const keys = button.dataset.keys.split(' ').map(Number);
+    // Held as long as the finger, because AMOS repeats a key by itself.
+    button.onpointerdown = e => {
+      button.setPointerCapture(e.pointerId);
+      const up = new Promise(resolve => {
+        for (const type of ['pointerup', 'pointercancel']) button.addEventListener(type, resolve, { once: true });
+      });
+      if (keys[0] === 0x42) typed = true; // Tab; the others change nothing in the program
+      send(async () => {
+        const at = machine;
+        for (const key of keys) if (at === machine) { amiga.Module._wasm_key(key, 1); await run(0.04, false); }
+        await up;
+        for (const key of keys) amiga.Module._wasm_key(key, 0);
+        await run(0.04, false);
+      });
+    };
+    button.onclick = e => { if (!e.detail) { typed ||= keys[0] === 0x42; send(() => tap(keys)); } }; // from a screen reader or a real keyboard
+  }
+
   // The listing follows the program in AMOS's memory. AMOS stores a line there once the cursor leaves it.
   const peek = at => amiga.Module._wasm_peek(at);
   let tables, listed, searchAfter = 0;
