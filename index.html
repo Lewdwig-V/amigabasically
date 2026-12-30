@@ -786,9 +786,9 @@ try {
           };
           return a;
         };
-        item.append(link(name, address), ` ${about}`);
-        // Faster, but without a listing to read.
-        if (compiled) item.append(' ', link('Compiled', address.replace(/\.AMOS$/, '_C.AMOS')));
+        // The compiled version is faster, but has no listing to read.
+        item.append(link(name, compiled ? address.replace(/\.AMOS$/, '_C.AMOS') : address), ` ${about}`);
+        if (compiled) item.append(' ', link('Source', address));
         list.append(item);
       }
       $('library').append(heading, list);
