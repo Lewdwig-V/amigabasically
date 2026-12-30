@@ -18,8 +18,10 @@ function copyEmulator(to, commit) {
   swap('analytics', /<script src=https:\/\/cloud\.umami\.is[^>]*><\/script>/);
   swap('service worker', /<script>!async function\(\)\{let e=await navigator\.serviceWorker\.register.*?<\/script>/);
   swap('redirect to vAmigaWeb for old browsers', /<script>try\{function supportsExnref.*?<\/script>/);
-  // Lets our page show how much of the emulator has arrived.
-  swap('start of head', /<head>/, `<head><script>window.fetch = (get => async (what, ...rest) => {
+  // Its address can carry a script to run, so it only opens inside our page, which picks the address. Another site's frame does not count.
+  // The counter lets our page show how much of the emulator has arrived.
+  swap('start of head', /<head>/, `<head><script>if (!frameElement) { history.replaceState(null, '', location.pathname); location.replace('../'); }
+  window.fetch = (get => async (what, ...rest) => {
     const r = await get(what, ...rest);
     return String(what).endsWith('vAmiga.wasm') ? parent.counted?.(r, 'emulator') ?? r : r; // an older page, still in a browser's cache, has no counter
   })(window.fetch);</script>`);
@@ -102,10 +104,17 @@ async function saveStates() {
   // Not named .gz: some hosts would decompress it on the way, and the page does that itself.
   for (const name in states) fs.writeFileSync(path.join(dist, name), zlib.gzipSync(states[name], { level: 9 }));
   const page = path.join(dist, 'index.html'), sizes = { state: 'state.bin', emulator: 'emulator/vAmiga.wasm' };
-  fs.writeFileSync(page, Object.entries(sizes).reduce((html, [part, file]) => {
+  let html = fs.readFileSync(page, 'utf8');
+  for (const [part, file] of Object.entries(sizes)) {
     assert(html.includes(`data-${part}="`), 'the progress bar needs the size of ' + file);
-    return html.replace(new RegExp(`data-${part}="\\d+"`), `data-${part}="${fs.statSync(path.join(dist, file)).size}"`);
-  }, fs.readFileSync(page, 'utf8')));
+    html = html.replace(new RegExp(`data-${part}="\\d+"`), `data-${part}="${fs.statSync(path.join(dist, file)).size}"`);
+  }
+  // A browser may keep an old copy for some minutes, which would not fit a new page. A new address gets the new file.
+  for (const file of ['state.js', 'listing.js']) {
+    assert(html.includes(`'./${file}'`), 'the page does not import ' + file);
+    html = html.replace(`'./${file}'`, `'./${file}?${crypto.createHash('sha256').update(fs.readFileSync(path.join(dist, file))).digest('hex').slice(0, 8)}'`);
+  }
+  fs.writeFileSync(page, html);
   const library = path.join(__dirname, '../web/library.json');
   const examples = JSON.parse(fs.readFileSync(library)).flatMap(group => group.programs)
     .flatMap(({ file, compiled }) => compiled ? [file, file.replace(/\.AMOS$/, '_C.AMOS')] : [file]);

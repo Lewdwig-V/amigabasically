@@ -9,12 +9,12 @@ const TO_WINDOW = 0xB96;
 const TO_IN_FRONT = -174;
 // And to AMOS's mouse position, in half pixels (T_MouseX, then T_MouseY), and to the menu command under it (MnZoAct, then MnAct).
 const TO_MOUSE = -5528, TO_COMMAND = 1888;
-const OPERATORS = { // Dtk_Operateurs
+export const OPERATORS = { // Dtk_Operateurs
   0xFF3E: ' xor ', 0xFF4C: ' or ', 0xFF58: ' and ', 0xFF66: '<>', 0xFF70: '><', 0xFF7A: '<=', 0xFF84: '=<', 0xFF8E: '>=', 0xFF98: '=>',
   0xFFA2: '=', 0xFFAC: '<', 0xFFB6: '>', 0xFFC0: '+', 0xFFCA: '-', 0xFFD4: ' mod ', 0xFFE2: '*', 0xFFEC: '/', 0xFFF6: '^',
 };
 // Bytes that follow a token (TInst). The others have none.
-const EXTRA = { 0x23C: 2, 0x250: 2, 0x268: 2, 0x27E: 2, 0x2BE: 2, 0x2D0: 2, 0x25A4: 2, 0x404: 2, 0x290: 4, 0x29E: 4, 0x316: 4, 0x376: 8,
+export const EXTRA = { 0x23C: 2, 0x250: 2, 0x268: 2, 0x27E: 2, 0x2BE: 2, 0x2D0: 2, 0x25A4: 2, 0x404: 2, 0x290: 4, 0x29E: 4, 0x316: 4, 0x376: 8,
   0x2A40: 6, 0x2A4A: 6, 0x2A54: 6, 0x2A64: 6 };
 
 const reader = peek => {

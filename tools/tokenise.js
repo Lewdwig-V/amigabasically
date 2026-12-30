@@ -5,16 +5,9 @@ const fs = require('fs'), assert = require('assert');
 const { open } = require('./driver');
 const [dist, from, to] = process.argv.slice(2);
 
-const OPERATORS = [['<>', 0xFF66], ['><', 0xFF70], ['<=', 0xFF7A], ['=<', 0xFF84], ['>=', 0xFF8E], ['=>', 0xFF98], ['=', 0xFFA2], ['<', 0xFFAC],
-  ['>', 0xFFB6], ['+', 0xFFC0], ['-', 0xFFCA], ['*', 0xFFE2], ['/', 0xFFEC], ['^', 0xFFF6]];
-const WORDS = { xor: 0xFF3E, or: 0xFF4C, and: 0xFF58, mod: 0xFFD4 };
-// Bytes that follow a token, which AMOS fills in when it tests the program. As in web/listing.js.
-const EXTRA = { 0x23C: 2, 0x250: 2, 0x268: 2, 0x27E: 2, 0x2BE: 2, 0x2D0: 2, 0x25A4: 2, 0x404: 2, 0x290: 4, 0x29E: 4, 0x316: 4, 0x376: 8,
-  0x2A40: 6, 0x2A4A: 6, 0x2A54: 6, 0x2A64: 6 };
-
-// Every token: [extension, token, name, type]. Runs in the page.
+// Every token as [extension, token, name, type], and what web/listing.js knows about them. Runs in the page.
 async function readTables() {
-  const { findTables } = await import('../listing.js');
+  const { findTables, OPERATORS, EXTRA } = await import('../listing.js');
   const byte = at => Module._wasm_peek(at) & 255;
   const long = at => (byte(at) << 24 | byte(at + 1) << 16 | byte(at + 2) << 8 | byte(at + 3)) >>> 0;
   const tables = findTables(at => Module._wasm_peek(at)), tokens = [];
@@ -33,7 +26,7 @@ async function readTables() {
       if (long(at) === 0 && byte(at + 4) === 0) break;
     }
   }
-  return tokens;
+  return { tokens, OPERATORS, EXTRA };
 }
 
 // Motorola's fast floating point
@@ -44,7 +37,9 @@ function float(value) {
   return (mantissa * 256 + exponent + 64) >>> 0;
 }
 
-function tokeniser(tokens) {
+function tokeniser({ tokens, OPERATORS, EXTRA }) {
+  // The two-character operators come before the single ones that they start with.
+  const operators = Object.entries(OPERATORS).map(([token, name]) => [name.trim(), Number(token)]);
   const names = new Map();
   for (const [extension, token, raw, type] of tokens) {
     const name = raw.replace(/^!/, '').trimEnd().toLowerCase();
@@ -84,8 +79,7 @@ function tokeniser(tokens) {
       else if ((m = /^%[01]+/.exec(rest))) { word(0x1E); long(parseInt(m[0].slice(1), 2)); at += m[0].length; }
       else if ((m = /^(\d+\.\d*|\.\d+)(e[-+]?\d+)?/.exec(rest))) { word(0x46); long(float(Number(m[0]))); at += m[0].length; }
       else if ((m = /^\d+/.exec(rest))) { word(0x3E); long(Number(m[0])); at += m[0].length; }
-      else if ((m = /^(xor|or|and|mod)(?![a-z0-9_])/.exec(rest))) { word(WORDS[m[0]]); at += m[0].length; }
-      else if ((m = OPERATORS.find(([o]) => rest.startsWith(o)))) { word(m[1]); at += m[0].length; }
+      else if ((m = operators.find(([o]) => rest.startsWith(o) && !(/^[a-z]/.test(o) && /^[a-z0-9_]/.test(rest.slice(o.length)))))) { word(m[1]); at += m[0].length; }
       else if (at === indent && (m = /^([a-z_][a-z0-9_]*):/.exec(rest)) && !names.has(m[1])) { // a label, and after it a statement still starts
         name(0x0C, m[1], 0);
         at += m[0].length;
