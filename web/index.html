@@ -491,7 +491,11 @@ try {
     const at = machine;
     // Whole frames, two for each step. Running freely at full speed could hold a key so long that AMOS repeats it.
     const wait = fast ? () => { for (let i = 0; i < 2; i++) amiga.Module._wasm_execute_one_frame(); } : () => run(0.04, false);
-    if (fast) await new Promise(r => setTimeout(r)); // for the page itself
+    if (fast) {
+      // The emulator counts these frames, and would stand still afterwards until real time has caught up. Setting the usual speed starts its count again.
+      amiga.wasm_configure('OPT_AMIGA_SPEED_BOOST', '100');
+      await new Promise(r => setTimeout(r)); // for the page itself
+    }
     for (let n = 1; n <= keys.length; n++) {
       if (at !== machine) return; // another program was opened
       // The earlier ones too, because leaving the page lets go of Shift. Pressing a held key does nothing.
