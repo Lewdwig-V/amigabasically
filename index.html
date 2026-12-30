@@ -37,7 +37,10 @@
   footer { display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: center; justify-content: center; padding: .4rem .8rem; background: #033; font-size: .8rem; }
   footer p { margin: 0; }
   [aria-pressed=true] { background: #ff5; color: #000; }
-  #note { color: #ff5; }
+  /* Always the same height, or the picture would move under the finger. A longer text covers the edge of the picture instead. */
+  #help { flex: 0 0 100%; display: flex; align-items: flex-end; justify-content: center; height: 1.5em; }
+  @media (max-width: 44rem) { #help { height: 3em; } }
+  #note { position: relative; background: #033; color: #ff5; text-align: center; pointer-events: none; }
   #note:empty { display: none; }
   /* Room for the line that comes after the first change, or the picture would move under the finger. */
   #kept:empty::before { content: 'Your session is kept in this browser.'; visibility: hidden; }
@@ -103,6 +106,7 @@
   <button id="typed">Done</button>
 </div>
 <footer>
+  <div id="help"><p id="note" role="alert"></p></div>
   <button id="open" disabled>Open a program… <span>(Ctrl+O)</span></button>
   <input id="file" type="file" hidden>
   <button id="examples" disabled>Examples and games <span>(Ctrl+E)</span></button>
@@ -115,7 +119,6 @@
   <button id="download" disabled>Download program <span>(Ctrl+D)</span></button>
   <button id="again" disabled>Start again</button>
   <p id="kept"></p>
-  <p id="note" role="alert"></p>
   <p>AMOS Professional © 1992 Europress Software, © 2020 François Lionet · <a href="licences/">Licences and source</a></p>
 </footer>
 <dialog id="library" aria-label="Examples and games">
