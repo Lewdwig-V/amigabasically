@@ -143,15 +143,15 @@ const ON_DESKTOP = {
       [0, [['z', 'KeyY'], ['ä', 'Quote'], ['+', 'BracketRight'], ['#', 'Backslash'], ['b', 'KeyB']]],
       [ALTGR, [['@', 'KeyQ'], ['[', 'Digit8'], [']', 'Digit9']]], [0, [['c', 'KeyC']]]);
     // French: Shift for digits. British: # and \. Russian: by place.
-    await line(...rem, [SHIFT, [['1', 'Digit1'], ['2', 'Digit2']]], [0, [['&', 'Digit1'], ['"', 'Digit3'], ['a', 'KeyQ'], ['q', 'KeyA'], ['#', 'Backslash'], ['\\', 'IntlBackslash'], ['\u0444', 'KeyA']]]);
+    await line(...rem, [SHIFT, [['1', 'Digit1'], ['2', 'Digit2']]], [0, [['&', 'Digit1'], ['"', 'Digit3'], ['a', 'KeyQ'], ['q', 'KeyA'], ['#', 'Backslash'], ['3', 'Digit3'], ['#', 'Backslash'], ['\\', 'IntlBackslash'], ['\u0444', 'KeyA']]]);
     // American, with a dead key in between
     await line(...rem, [SHIFT, [['A', 'KeyA'], ['"', 'Quote'], ['B', 'KeyB']]], [0, [['Dead', 'Backquote'], ['^', 'Space'], ['=', 'Equal'], ['1', 'Digit1']]]);
-    await listed(page, 'Rem "=A(Z)/z+#b@[]c\nRem 12&"aq#\\a\nRem A"B^=1');
+    await listed(page, 'Rem "=A(Z)/z+#b@[]c\nRem 12&"aq#3#\\a\nRem A"B^=1');
     // The key marked Y deletes the line with Ctrl, wherever it is.
     await press(page, 'ArrowUp');
     await hold(CTRL, [['y', 'KeyZ']]);
     await press(page, 'ArrowUp');
-    await listed(page, 'Rem "=A(Z)/z+#b@[]c\nRem 12&"aq#\\a');
+    await listed(page, 'Rem "=A(Z)/z+#b@[]c\nRem 12&"aq#3#\\a');
     // A Shift that is pressed during a character which needs it anyway must not leave the page's own one down.
     const amiga = page.frame({ url: /emulator/ });
     await amiga.evaluate(() => {

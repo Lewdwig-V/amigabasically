@@ -346,15 +346,21 @@ try {
   // The emulator goes by the place of a key, as if every keyboard were American. Here the character counts, so " is " on all of them.
   // The page presses all keys itself, because the emulator delays its own until the next frame and they would arrive in another order.
   const amigaKey = (key, down) => amiga.Module._wasm_key(key, down ? 1 : 0);
+  function hold(code, key) {
+    // # and 3 are two keys on a British keyboard and one on the Amiga. The later one gets it, or its press would not count.
+    for (const [other, same] of held) if (same === key) { amigaKey(key, false); held.delete(other); typing.delete(other); }
+    held.set(code, key);
+  }
+  const forJoystick = e => joystick() && amiga.joystick_keydown_map[1][e.code];
   function keyDown(e) {
     if (e.key === 'Shift') shifts.add(e.code);
     if (held.has(e.code) && e.repeat) return true; // AMOS repeats a key by itself
     if (['AltGraph', 'Dead'].includes(e.key)) return true; // Dead is the first half of an accent; the browser sends the character with the next key
-    if (joystick() && amiga.joystick_keydown_map[1][e.code]) return false;
+    if (forJoystick(e)) return false;
     const byPlace = () => {
       const key = amiga.key_translation_map[e.code];
       if (key === undefined) return;
-      held.set(e.code, key);
+      hold(e.code, key);
       amigaKey(key, true);
     };
     if ([...e.key].length !== 1 || e.key === ' ' || e.code.startsWith('Numpad')) { byPlace(); return true; }
@@ -368,16 +374,16 @@ try {
       return true;
     }
     if (third) for (const key of [0x63, 0x64, 0x65]) amigaKey(key, false);
+    hold(e.code, keys.at(-1));
     if (!command) setShift(keys.length > 1);
     typing.add(e.code);
-    held.set(e.code, keys.at(-1));
     amigaKey(keys.at(-1), true);
     return true;
   }
   function keyUp(e) {
     if (e.key === 'Shift') shifts.delete(e.code);
     if (e.key === 'Meta') releaseKeys(); // a Mac does not tell when the keys pressed with Cmd come up
-    if (!held.has(e.code)) return false;
+    if (!held.has(e.code)) return !forJoystick(e);
     amigaKey(held.get(e.code), false);
     held.delete(e.code);
     if (typing.delete(e.code) && !typing.size) setShift(shifts.size > 0);
