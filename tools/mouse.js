@@ -77,7 +77,7 @@ async function withMouse({ page, amiga, spot, ran, pointer, shot }) {
   await ran('RANBYMENU');
 }
 
-async function withFinger({ page, spot, ran, pointer, shot }) {
+async function withFinger({ page, amiga, spot, ran, pointer, shot }) {
   const held = () => page.getAttribute('#menu', 'aria-pressed').then(v => v === 'true');
   const tap = async to => { await page.touchscreen.tap(...await spot(to)); await page.waitForTimeout(1200); };
   const cdp = await page.context().newCDPSession(page);
@@ -142,6 +142,23 @@ async function withFinger({ page, spot, ran, pointer, shot }) {
   assert(await held());
   await page.tap('#menu');
   assert(!await held(), 'Menu again must let go');
+
+  // The emulator plays its drive noises this way, and the Amiga's own sound another.
+  const noises = await amiga.evaluate(() => new Promise(resolve => {
+    const start = AudioBufferSourceNode.prototype.start;
+    let count = 0;
+    AudioBufferSourceNode.prototype.start = function (...when) { count++; return start.apply(this, when); };
+    setTimeout(() => { AudioBufferSourceNode.prototype.start = start; resolve(count); }, 6000);
+  }));
+  assert.equal(noises, 0, 'the empty floppy drive clicks');
+
+  // A second finger on Joystick while the first is still on the screen.
+  await touch('touchStart', NOWHERE);
+  await page.evaluate(() => document.getElementById('joystick').click());
+  await touch('touchEnd');
+  await page.evaluate(() => document.getElementById('joystick').click());
+  await tap(EDITOR);
+  assert((await pointer()).every((v, i) => Math.abs(v - EDITOR[i]) <= 2), 'taps do nothing after switching to the joystick and back');
 
   await page.tap('#examples');
   assert(await page.isVisible('#library a'), 'Examples and games does not open');
