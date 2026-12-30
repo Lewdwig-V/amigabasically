@@ -97,7 +97,10 @@ const ON_DESKTOP = {
     await page.keyboard.up('Control');
     await page.waitForFunction(() => document.getElementById('note').textContent === '', null, { timeout: 40000 });
     console.log(`  ${PASTED.length} characters pasted in ${((Date.now() - start) / 1000).toFixed(1)} s`);
-    await listed(page, PASTED.trim());
+    await type(page, 'Rem GOES ON\n'); // the Amiga must not stand still now
+    await page.waitForTimeout(1500);
+    assert((await page.textContent('#text')).includes('Rem GOES ON'), 'AMOS must go on at once after a paste');
+    await listed(page, PASTED + 'Rem GOES ON');
     await press(page, 'Control+v');
     await page.waitForTimeout(300);
     await press(page, 'Escape');
