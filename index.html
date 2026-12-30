@@ -204,6 +204,7 @@ try {
 
   let [start, amiga] = await Promise.all([firstState, emulator]);
   const version = amiga.emulatorVersion;
+  amiga.df0_poll_sound = false; // the empty floppy drive, which clicks every 2.6 seconds
   let lost = ''; // stays in the note until a program is open
   if (start.version && start.version !== version) { // a saved state only loads in the emulator that made it
     start = await newSession();
@@ -317,7 +318,10 @@ try {
   });
   // The page never sees a key come up once it has lost the focus, so AMOS would think it is still held,
   // also in the kept session: Ctrl+W closes the tab with Ctrl down.
+  let finger; // the one that is the mouse on a touch screen
   function releaseKeys() {
+    if (finger) finger.gone = true; // the joystick, for one, would not tell when it lifts
+    finger = undefined;
     holdMenu(false);
     mouseButton(1, false);
     for (let key = 0; key < 0x68; key++) amiga.Module._wasm_key(key, 0);
@@ -534,7 +538,7 @@ try {
     const y = top + (clientY - canvas.top) / canvas.height * height;
     fromAmos((peek, tables) => movePointer(peek, amiga.Module._wasm_poke, tables, x, y));
   }
-  let finger, clicking = Promise.resolve(); // one click after the other, each long enough for AMOS to see
+  let clicking = Promise.resolve(); // one click after the other, each long enough for AMOS to see
   function touchMouse(e) {
     if (joystick()) return;
     e.preventDefault();
@@ -549,7 +553,7 @@ try {
         touched.pointed = true;
         pointAt(touched.at);
         await run(0.06, false); // AMOS has to be there before the button goes down
-        if (menuHeld()) return;
+        if (menuHeld() || touched.gone) return;
         mouseButton(1, true);
         await run(0.1, false);
       });
