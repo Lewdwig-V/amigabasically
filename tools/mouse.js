@@ -169,6 +169,12 @@ async function withFinger({ page, amiga, spot, ran, pointer, shot }) {
 
   await page.tap('#examples');
   assert(await page.isVisible('#library a'), 'Examples and games does not open');
+
+  const heights = await page.evaluate(() => ['', 'Short.', 'A very long text. '.repeat(20)].map(text => {
+    document.getElementById('note').textContent = text;
+    return document.getElementById('screen').offsetHeight;
+  }));
+  assert.equal(new Set(heights).size, 1, `the help text moves the picture: ${heights}`);
 }
 
 (async () => {
