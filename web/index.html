@@ -385,9 +385,9 @@ try {
   }
   // = needs Shift on a German keyboard and none on the Amiga.
   function setShift(on) {
-    if (on && !shifts.size) amigaKey(0x60, true);
-    else if (on) for (const code of shifts) amigaKey(code === 'ShiftRight' ? 0x61 : 0x60, true);
-    else for (const key of [0x60, 0x61]) amigaKey(key, false);
+    const right = shifts.has('ShiftRight');
+    amigaKey(0x60, on && (!right || shifts.size > 1));
+    amigaKey(0x61, on && right);
   }
   for (const [type, ours] of [['keydown', keyDown], ['keyup', keyUp]]) {
     const theirs = amiga[type];

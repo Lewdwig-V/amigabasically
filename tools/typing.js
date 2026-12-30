@@ -118,10 +118,10 @@ const ON_DESKTOP = {
     await press(page, 'ArrowUp');
     await page.waitForTimeout(500);
     const keyboard = await page.context().newCDPSession(page);
-    const SHIFT = 8, ALTGR = 3; // Ctrl and Alt, as Windows does
+    const SHIFT = 8, CTRL = 2, ALTGR = 3; // Ctrl and Alt, as Windows does
     const send = (type, key, code, modifiers = 0) => keyboard.send('Input.dispatchKeyEvent', { type, key, code, modifiers, ...type === 'keyDown' && key.length === 1 && { text: key } });
     const hold = async (modifier, keys) => { // keys overlap, as in fast typing
-      const names = { [SHIFT]: [['Shift', 'ShiftRight']], [ALTGR]: [['Control', 'ControlLeft'], ['AltGraph', 'AltRight']] }[modifier] ?? [];
+      const names = { [SHIFT]: [['Shift', 'ShiftRight']], [CTRL]: [['Control', 'ControlLeft']], [ALTGR]: [['Control', 'ControlLeft'], ['AltGraph', 'AltRight']] }[modifier] ?? [];
       for (const [key, code] of names) await send('rawKeyDown', key, code, modifier);
       for (const [i, [key, code]] of keys.entries()) {
         await send('keyDown', key, code, modifier);
@@ -146,11 +146,21 @@ const ON_DESKTOP = {
     await listed(page, 'Rem "=A(Z)/z+#b@[]c\nRem 12&"aq#\\a\nRem A"B^=1');
     // The key marked Y deletes the line with Ctrl, wherever it is.
     await press(page, 'ArrowUp');
-    await hold(2, [['y', 'KeyZ']]);
+    await hold(CTRL, [['y', 'KeyZ']]);
     await press(page, 'ArrowUp');
-    await page.waitForTimeout(1500);
-    const text = await page.textContent('#text');
-    assert(!text.includes('A"B') && text.includes('12&'), text);
+    await listed(page, 'Rem "=A(Z)/z+#b@[]c\nRem 12&"aq#\\a');
+    // A Shift that is pressed during a character which needs it anyway must not leave the page's own one down.
+    const amiga = page.frame({ url: /emulator/ });
+    await amiga.evaluate(() => {
+      const press = Module._wasm_key;
+      window.down = new Set();
+      Module._wasm_key = (key, on) => { down[on ? 'add' : 'delete'](key); press(key, on); };
+    });
+    await send('keyDown', '&', 'Digit1');
+    await send('rawKeyDown', 'Shift', 'ShiftRight', SHIFT);
+    await send('keyUp', '&', 'Digit1', SHIFT);
+    await send('keyUp', 'Shift', 'ShiftRight');
+    assert.deepEqual(await amiga.evaluate(() => [...down]), [], 'keys left down');
   },
   async 'asking before work is lost'(page) {
     const asked = [];
