@@ -74,6 +74,16 @@
   .typing #keys { display: flex; }
   .typing footer, .typing #listing { display: none; }
   @media (pointer: coarse) { button, #listing header > * { min-height: 2.5rem; } button span { display: none; } }
+  /* A phone on its side, or a short window: the buttons go beside the picture, which is not as wide as the screen anyway. */
+  @media (orientation: landscape) and (max-height: 30rem) {
+    body:not(.typing) { flex-direction: row; }
+    main { min-width: 0; }
+    footer { flex: none; box-sizing: border-box; width: 12rem; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; align-content: start; padding: 4px; overflow: auto; }
+    footer button { padding: 0 2px; }
+    footer p, #help { grid-column: 1 / -1; }
+    #help { order: 1; height: auto; position: sticky; bottom: 0; background: #033; } /* in sight, however low the screen is */
+    footer > p { order: 2; }
+  }
   dialog { max-width: 44rem; background: #033; color: #9cc; border: 1px solid #9cc; }
   dialog::backdrop { background: #000a; }
   dialog h2 { margin: 1rem 0 .3rem; font-size: 1rem; }

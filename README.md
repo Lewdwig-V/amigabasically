@@ -11,7 +11,7 @@ AMOS's WB button shows a Guru Meditation, because the AROS ROM has no Workbench.
 "Faster Amiga" (Ctrl+G) runs the processor at 28 MHz instead of 7. Big games get smoother, but some programs then run too fast.
 Many games need a joystick: Ctrl+J makes the arrow keys and Space one, and back. While it is on, those keys do not work in the editor.
 A game controller works as the joystick as soon as you press one of its buttons.
-On a phone or tablet, tap to click and slide to drag. "Menu" holds the right mouse button: tap a menu's title and then a command, or slide to it. "Menu" again lets go.
+On a phone or tablet, tap to click and slide to drag. "Menu" holds the right mouse button: tap a menu's title and then a command, or slide to it. "Menu" again lets go. On its side, the buttons are beside the picture.
 With "Joystick" on, the left half of the screen is the stick and the right half fires. "Keyboard" opens the device's own keyboard, with a row of keys that it lacks.
 "Listing" (Ctrl+L) shows the program as text beside the screen, in the colours and font of AMOS's editor. You can scroll, select and copy it, but not edit it.
 

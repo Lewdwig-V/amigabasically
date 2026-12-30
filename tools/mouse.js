@@ -180,6 +180,13 @@ async function withFinger({ page, amiga, spot, ran, pointer, shot }) {
     return document.getElementById('screen').offsetHeight;
   }));
   assert.equal(new Set(heights).size, 1, `the help text moves the picture: ${heights}`);
+
+  await page.evaluate(() => { document.getElementById('library').close(); document.getElementById('note').textContent = 'Short.'; });
+  await page.setViewportSize({ width: 667, height: 320 }); // the phone on its side
+  await page.waitForTimeout(500);
+  const [picture, message] = await page.evaluate(() => ['amiga', 'note'].map(id => document.getElementById(id).getBoundingClientRect().toJSON()));
+  assert(picture.height > 300 && picture.width > 400, `the picture is too small on a phone on its side: ${picture.width} by ${picture.height}`);
+  assert(message.bottom <= 320, 'the message is out of sight on a phone on its side');
 }
 
 (async () => {
