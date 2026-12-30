@@ -18,6 +18,12 @@
   #guru b { flex: 1; padding: .5rem; border: 6px solid; font-weight: normal; animation: guru 1.4s steps(1) infinite; }
   @keyframes guru { 50% { border-color: #000; } }
   @media (prefers-reduced-motion: reduce) { #guru b { animation: none; } }
+  /* Which half of a touch screen does what, shown for a moment. Touches go through it. */
+  #halves { position: absolute; inset: 0; display: flex; opacity: 0; pointer-events: none; }
+  #halves.shown { animation: halves 3.5s; }
+  #halves span { flex: 1; display: grid; place-content: center; background: #033b; color: #ff5; font: 32px/1 'AMOS editor', monospace; }
+  #halves span + span { border-left: 2px solid #ff5; }
+  @keyframes halves { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
   #status { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 1rem; font-size: 1.1rem; text-align: center; }
   .ready #status, .ready #progress { display: none; }
   /* Like the memory meters in AMOS's toolbar. */
@@ -75,6 +81,7 @@
   <iframe id="amiga" title="AMOS Professional running on an emulated Amiga" allow="autoplay; gamepad; fullscreen"></iframe>
   <button id="guru" hidden><b>Software Failure.&nbsp; Press left mouse button to continue.<br>Guru Meditation #414D4F53.50524F21</b></button>
   <textarea id="typing" aria-label="Type into AMOS" tabindex="-1" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+  <div id="halves" aria-hidden="true"><span>Move</span><span>Fire</span></div>
   <p id="status" role="status">Loading AMOS Professional…</p>
   <!-- One part for each of the two big downloads. The build puts their sizes here, because a host that compresses them hides them. -->
   <progress id="progress" max="2" value="0" data-state="2572664" data-emulator="11534224" aria-label="Loading"></progress>
@@ -579,6 +586,7 @@ try {
     if (on) plugIn('port2', touch ? 'touch' : 'keys');
     else { plugIn('port2', controller); if (touch) plugIn('port1', 'mouse touchpad'); }
     $('joystick').setAttribute('aria-pressed', on);
+    $('halves').classList.toggle('shown', on && touch); // the note says the same to a screen reader
   }
   // A controller works as soon as one of its buttons is pressed; browsers hide it until then.
   // Asked for instead of waiting for the event, which not every browser sends to a frame.
@@ -764,18 +772,23 @@ try {
     for (const { title, programs } of groups) {
       const heading = document.createElement('h2'), list = document.createElement('ul');
       heading.textContent = title;
-      for (const { file, name, about } of programs) {
-        const item = document.createElement('li'), a = document.createElement('a');
-        const address = `library/${file.split('/').pop()}`;
-        a.textContent = name;
-        a.href = addressOf(address);
-        a.onclick = e => {
-          if (e.ctrlKey || e.metaKey || e.shiftKey) return; // a new tab
-          e.preventDefault();
-          $('library').close();
-          openLink(address);
+      for (const { file, name, about, compiled } of programs) {
+        const item = document.createElement('li'), address = `library/${file.split('/').pop()}`;
+        const link = (text, address) => {
+          const a = document.createElement('a');
+          a.textContent = text;
+          a.href = addressOf(address);
+          a.onclick = e => {
+            if (e.ctrlKey || e.metaKey || e.shiftKey) return; // a new tab
+            e.preventDefault();
+            $('library').close();
+            openLink(address);
+          };
+          return a;
         };
-        item.append(a, ` ${about}`);
+        item.append(link(name, address), ` ${about}`);
+        // Faster, but without a listing to read.
+        if (compiled) item.append(' ', link('Compiled', address.replace(/\.AMOS$/, '_C.AMOS')));
         list.append(item);
       }
       $('library').append(heading, list);
