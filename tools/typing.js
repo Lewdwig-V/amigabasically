@@ -92,6 +92,9 @@ const ON_DESKTOP = {
     const start = Date.now();
     await press(page, 'Control+v');
     await page.keyboard.press('x'); // waits outside
+    await page.keyboard.down('Control');
+    await page.waitForTimeout(1500);
+    await page.keyboard.up('Control');
     await page.waitForFunction(() => document.getElementById('note').textContent === '', null, { timeout: 40000 });
     console.log(`  ${PASTED.length} characters pasted in ${((Date.now() - start) / 1000).toFixed(1)} s`);
     await listed(page, PASTED.trim());

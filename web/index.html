@@ -665,7 +665,7 @@ try {
         e.stopImmediatePropagation();
         if (e.repeat) e.preventDefault();
         releaseKeys();
-      } else if (pasting && !modifiers.includes(e.key)) {
+      } else if (pasting) { // Ctrl and Shift too, or they would change what is typed
         e.preventDefault();
         e.stopImmediatePropagation();
         if (e.key === 'Escape') { forgetTyping(); releaseKeys(); $('note').textContent = 'Stopped. The rest was not typed.'; }
