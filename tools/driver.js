@@ -1,4 +1,4 @@
-// Shared by build_site.js and smoke.js: serve a folder, open it in Chrome, type into it.
+// Shared by build_site.js, smoke.js and mouse.js: serve a folder, open it in Chrome, type into it.
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright-core');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -14,7 +14,7 @@ exports.type = async (page, text) => {
   }
 };
 
-exports.open = async root => {
+exports.open = async (root, options = { viewport: { width: 1000, height: 760 } }) => {
   root = path.resolve(root);
   const server = http.createServer((q, r) => {
     const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'));
@@ -25,7 +25,7 @@ exports.open = async root => {
   await new Promise(f => server.listen(0, '127.0.0.1', f));
   try {
     const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' });
-    const page = await browser.newPage({ viewport: { width: 1000, height: 760 } });
+    const page = await browser.newPage(options);
     return { page, base: `http://127.0.0.1:${server.address().port}/`, close: async () => { await browser.close(); server.close(); } };
   } catch (e) { server.close(); throw e; }
 };
