@@ -57,7 +57,8 @@ The page then restores the state and presses Return.
 - The address is relative to the page. Another site must allow other sites to read its files (CORS), as raw.githubusercontent.com does.
 - The page asks first if it would replace something you typed.
 - Reloading, or following the same link again, returns to your session. Choosing the program under "Examples and games" opens it afresh.
-- `web/library.json` lists the examples. `tools/build_site.js` copies them from the AMOS repository. Their pictures and music are already on the emulated disk.
+- `web/library.json` lists the examples. `tools/build_site.js` copies them from the AMOS repository, and our own from `web/demos`. The pictures and music of AMOS's examples are already on the emulated disk.
+- `"compiled": true` there adds a second link, to the file with `_C` in its name.
 
 ## How downloading works
 
@@ -74,6 +75,23 @@ Then it puts the machine back as it was before. This takes about 6 seconds.
 A tap has to land where the finger is, but an Amiga mouse only reports movements. So the page writes the position into AMOS's own variables, next to the ones it reads for the listing, and then presses the button.
 A program that reads the mouse hardware itself does not see that.
 While "Menu" holds the right button, the page asks AMOS's memory whether the entry under the finger is a command. If it is, lifting the finger lets go of the button, which chooses it.
+
+## Our own examples
+
+`web/demos` has three small intros in the style of the old cracktros, with crews, logos and tunes made up for this. The `.txt` files are the sources. To make the `.AMOS` files from them:
+
+    node tools/tokenise.js dist web/demos/Wait_Vbl.txt web/demos/Wait_Vbl.AMOS
+
+AMOS's own compiler makes the `_C` files. It is a command-line program, and `vamos` from amitools runs it outside an Amiga:
+
+    pip install amitools greenlet machine68k
+    vamos -C 68020 -m 8192 -V AMOSPro:<amos-repo>/AMOS -V demos:web/demos -V ram:/tmp -- \
+      AMOSPro:APSystem/APCmp FROM demos:Wait_Vbl.AMOS TO demos:Wait_Vbl_C.AMOS TYPE=3 NOERR LONG NODEF NOWB \
+      LIBS=AMOSPro:APSystem/ CONFIG=AMOSPro:AMOSPro_Compiler_Config TEMP=ram:
+
+- `TYPE=3` makes a program that still loads and runs in AMOS, but its listing is one locked procedure.
+- Compiling makes calculations faster, not drawing. AROS draws slanted lines without the blitter, about 65 ms for a long one, so `Wait_Vbl` keeps its pictures.
+- All the examples from the AMOS repository compile too, but nobody has checked how those run.
 
 ## How the listing works
 

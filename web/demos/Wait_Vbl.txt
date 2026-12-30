@@ -1,0 +1,146 @@
+' WAIT VBL - a trainer menu under a wire frame
+' BASIC cannot draw 24 lines in a fiftieth of a second. So it draws them slowly, once,
+' keeps the pictures as icons, and plays them back. The shape looks the same after a
+' quarter of a turn, so 24 pictures are enough for all of it.
+' Written for amigabasically, 2026.
+Set Buffer 24
+Screen Close 0
+Screen Open 1,320,136,2,Lowres : Hide : Curs Off : Flash Off : Palette 0,$FFF : Cls 0
+Screen Display 1,128,44,320,136
+Screen Open 2,320,56,4,Lowres : Curs Off : Flash Off : Palette 0,$8F8,$FFF,$F64 : Cls 0
+Screen Display 2,128,184,320,56 : Paper 0 : Pen 1
+Locate 0,2 : Centre "rehearsing a quarter turn, please wait"
+Screen Open 3,704,25,2,Lowres : Curs Off : Flash Off : Palette 0,$FFF : Cls 0
+Screen Display 3,128,244,320,25
+Dim NOTE(63),PX(13),PY(13),V(13,2),E(23,1),M$(3),YES(3)
+Global NOTE()
+' The big font: the small one made bold and stretched
+Screen Open 4,512,8,2,Lowres : Curs Off : Flash Off : Cls 0 : Screen Hide 4
+F$="" : For I=32 To 95 : F$=F$+Chr$(I) : Next
+Ink 1 : Gr Writing 0 : Text 0,6,F$ : Text 1,6,F$
+Screen Open 5,512,48,2,Lowres : Curs Off : Flash Off : Cls 0 : Screen Hide 5
+Zoom 4,0,0,256,8 To 5,0,0,512,24
+Zoom 4,256,0,512,8 To 5,0,24,512,48
+Screen Close 4
+' A cube with an octahedron around it
+Restore SHAPE
+For I=0 To 13 : For J=0 To 2 : Read V(I,J) : Next : Next
+For I=0 To 23 : Read E(I,0),E(I,1) : Next
+' Colour 1 of the picture and of the scroller runs through all the colours
+Set Rainbow 0,1,400,"","",""
+For L=0 To 399
+   R=Abs((L and 255)-128)/9+1 : G=Abs(((L+85) and 255)-128)/9+1 : B=Abs(((L+170) and 255)-128)/9+1
+   Rain(0,L)=R*256+G*16+B
+Next
+Rainbow 0,0,44,136
+Set Rainbow 1,1,32,"","",""
+For L=0 To 11 : Rain(1,L)=$20+L*16+$404 : Rain(1,23-L)=$20+L*16+$404 : Next
+Rainbow 1,0,244,24
+Channel 1 To Rainbow 0
+Amal 1,"L: Let X=X+3; If X<256 Jump M; Let X=X-256; M: Pause; Jump L"
+Amal On 1
+Screen 1 : Ink 1
+For F=0 To 23
+   A#=F*0.0654498 : S1=Int(256*Sin(A#)) : C1=Int(256*Cos(A#))
+   For I=0 To 13
+      A=V(I,0) : B=V(I,1) : C=V(I,2)
+      X=(A*C1-C*S1)/256 : Z=(A*S1+C*C1)/256
+      Y=(B*226-Z*120)/256 : Z=(B*120+Z*226)/256+260
+      PX(I)=160+(X*286)/Z : PY(I)=68+(Y*260)/Z
+   Next
+   Cls 0
+   For I=0 To 23
+      P=E(I,0) : Q=E(I,1) : Draw PX(P),PY(P) To PX(Q),PY(Q)
+   Next
+   Get Icon F+1,80,0 To 240,136
+Next
+Channel 3 To Screen Offset 3
+Amal 3,"L: Let X=X+2; If X<352 Jump M; Let X=0; M: Let RA=X; Pause; Jump L"
+_SOUNDS
+M$(0)="unlimited lives" : M$(1)="unlimited energy" : M$(2)="doors stay open" : M$(3)="homework done"
+Screen 2 : Cls 0 : Pen 2 : Locate 0,0 : Centre "WAIT VBL  +4 TRAINER"
+For I=0 To 3 : Gosub SHOWLINE : Next
+T$="          WAIT VBL BRINGS YOU A TRAINER FOR A GAME THAT DOES NOT EXIST ...   PRESS 1 TO 4 TO CHEAT AT IT ...   "
+T$=T$+"FOURTEEN CORNERS, TWENTY-FOUR LINES AND A LOT OF WAITING FOR THE NEXT FRAME ...   "
+T$=T$+"REMEMBER: A REAL PROGRAMMER WAITS FOR THE BEAM, AND THE BEAM WAITS FOR NOBODY ...   "
+T$=T$+"THANKS TO EVERYBODY WHO LEFT THE COMMENTS IN ...      PRESS A MOUSE BUTTON TO LEAVE      "
+TP=1 : SL=-1 : S=0
+Screen 1 : Double Buffer : Autoback 0 : Ink 1
+Amal On : NX=Timer+5
+Do
+   Exit If Mouse Key
+   Screen 1 : Paste Icon 80,0,1+(Timer/2) mod 24 : Screen Swap : Wait Vbl
+   K$=Inkey$
+   If K$>="1" and K$<="4"
+      I=Asc(K$)-49 : YES(I)=1-YES(I) : Gosub SHOWLINE
+   End If
+   X=Amreg(0)/16
+   While X<>SL
+      Add SL,1,0 To 21
+      C=Asc(Mid$(T$,TP,1))-32 : Add TP,1,1 To Len(T$)
+      X2=((SL+21) mod 22)*16 : CX=(C mod 32)*16 : CY=C/32*24
+      Screen Copy 5,CX,CY,CX+16,CY+24 To 3,X2,0
+      Screen Copy 5,CX,CY,CX+16,CY+24 To 3,X2+352,0
+   Wend
+   While Timer>=NX
+      NX=NX+5
+      _NOTES[S]
+      Add S,1,0 To 63
+   Wend
+Loop
+Amal Off : Play Off : Rainbow Del : Fade 1 : Wait 16 : Edit
+SHOWLINE:
+Screen 2 : Pen 1 : Locate 7,I+2 : Print Str$(I+1)-" ";"  ";M$(I);
+Locate 29,I+2
+If YES(I) : Pen 2 : Print "yes"; : Else : Pen 3 : Print "no "; : End If
+Return
+SHAPE:
+Data -26,-26,-26,26,-26,-26,26,26,-26,-26,26,-26
+Data -26,-26,26,26,-26,26,26,26,26,-26,26,26
+Data 0,-54,0,0,54,0,-54,0,0,54,0,0,0,0,-54,0,0,54
+Data 0,1,1,2,2,3,3,0,4,5,5,6,6,7,7,4,0,4,1,5,2,6,3,7
+Data 8,10,8,11,8,12,8,13,9,10,9,11,9,12,9,13,10,12,12,11,11,13,13,10
+Procedure _SOUNDS
+   ' Wave 2 is a saw for the bass, 3 a thin pulse, 4 a hollow square, 5 a sine for the drum
+   A$="" : B$="" : C$="" : D$=""
+   For I=0 To 255
+      A$=A$+Chr$((I+128) and 255)
+      V=-40 : If I<48 : V=100 : End If
+      B$=B$+Chr$(V and 255)
+      V=-70 : If I<128 : V=70 : End If
+      C$=C$+Chr$(V and 255)
+      D$=D$+Chr$(Int(120*Sin(I*0.0245437)) and 255)
+   Next
+   Set Wave 2,A$ : Set Wave 3,B$ : Set Wave 4,C$ : Set Wave 5,D$
+   Set Envel 2,0 To 1,50 : Set Envel 2,1 To 10,20 : Set Envel 2,2 To 2,0 : Set Envel 2,3 To 0,0
+   Set Envel 3,0 To 1,26 : Set Envel 3,1 To 6,6 : Set Envel 3,2 To 1,0 : Set Envel 3,3 To 0,0
+   Set Envel 4,0 To 2,44 : Set Envel 4,1 To 8,30 : Set Envel 4,2 To 16,0 : Set Envel 4,3 To 0,0
+   Set Envel 5,0 To 1,63 : Set Envel 5,1 To 5,0 : Set Envel 5,2 To 0,0
+   Set Envel 0,0 To 1,40 : Set Envel 0,1 To 4,0 : Set Envel 0,2 To 0,0
+   Wave 2 To %1 : Wave 3 To %10 : Wave 4 To %100
+   Restore TUNE : For I=0 To 63 : Read NOTE(I) : Next
+   TUNE:
+   Data 53,0,56,0,60,0,56,0,65,0,63,0,60,0,56,0
+   Data 58,0,0,61,0,0,65,0,63,0,61,0,60,0,58,0
+   Data 56,0,60,0,63,0,68,0,65,0,63,0,60,0,56,0
+   Data 55,0,0,59,0,0,62,0,65,0,62,0,59,0,55,0
+End Proc
+Procedure _NOTES[S]
+   ' E minor, A minor, G, G seventh
+   B=S/16 : R=17 : T=3
+   If B=1 : R=22 : End If
+   If B=2 : R=20 : T=4 : End If
+   If B=3 : R=20 : T=4 : End If
+   Q=S and 3
+   Play %1,R+12*(Q and 1),0
+   A=0
+   If Q=1 : A=T : End If
+   If Q=2 : A=7 : End If
+   If Q=3 : A=12 : End If
+   Play %10,R+36+A,0
+   If NOTE(S)>0 : Play %100,NOTE(S),0 : End If
+   Q=S and 7
+   If Q=0 : Wave 5 To %1000 : Play %1000,20,0 : End If
+   If Q=4 : Noise To %1000 : Play %1000,60,0 : End If
+   If Q=2 or Q=6 : Noise To %1000 : Play %1000,92,0 : End If
+End Proc
