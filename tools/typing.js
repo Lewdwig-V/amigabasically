@@ -162,6 +162,48 @@ const ON_DESKTOP = {
     await send('keyUp', 'Shift', 'ShiftRight');
     assert.deepEqual(await amiga.evaluate(() => [...down]), [], 'keys left down');
   },
+  async 'playing an example'(page) {
+    const running = () => page.frame({ url: /emulator/ }).evaluate(async () => {
+      const { findTables, isRunning } = await import('../listing.js'), peek = at => Module._wasm_peek(at);
+      return isRunning(peek, findTables(peek));
+    });
+    const play = async name => {
+      await page.click('#examples');
+      await page.click(`[aria-label="Play ${name}"]`);
+      for (let tries = 0; tries < 40 && !await running(); tries++) await page.waitForTimeout(300);
+      assert(await running(), name + ' must start');
+    };
+    const joystick = () => page.getAttribute('#joystick', 'aria-pressed');
+    await play('Planet Zybex');
+    assert.equal(await joystick(), 'true');
+    await press(page, 'Control+d');
+    await page.waitForTimeout(300);
+    assert.match(await page.textContent('#note'), /^A program is running/);
+    await page.waitForTimeout(4000); // it does not listen while it loads
+    await press(page, 'Control+c');
+    await page.waitForTimeout(1500);
+    assert(!await running(), 'Ctrl+C must stop it');
+    await play('Quatro');
+    assert.equal(await joystick(), 'false');
+  },
+  async 'leaving AMOS by key, and Mute'(page) {
+    const focus = () => page.evaluate(() => document.activeElement.id);
+    await press(page, 'Control+l');
+    assert.equal(await focus(), 'text');
+    await press(page, 'Tab');
+    assert.equal(await focus(), 'open');
+    await page.click('#examples');
+    await page.mouse.click(5, 300);
+    assert(!await page.isVisible('#library'), 'a click outside closes the examples');
+    await page.click('#mute');
+    const volume = () => page.frame({ url: /emulator/ }).evaluate(() => current_sound_volume);
+    assert.equal(await volume(), 0);
+    await page.reload(); // must not ask: nothing was changed
+    await page.waitForSelector('body.ready');
+    assert.equal(await volume(), 0);
+    await page.click('#mute');
+    assert(await volume() > 0);
+  },
   async 'asking before work is lost'(page) {
     const asked = [];
     page.on('dialog', d => asked.push(d.message()));

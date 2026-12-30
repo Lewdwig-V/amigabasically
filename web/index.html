@@ -78,10 +78,14 @@
   dialog::backdrop { background: #000a; }
   dialog h2 { margin: 1rem 0 .3rem; font-size: 1rem; }
   dialog ul { margin: 0; padding: 0; list-style: none; }
+  dialog form { position: sticky; top: 0; padding: .3rem 0; background: #033; }
+  dialog { padding-top: 0; }
+  dialog li { display: flex; gap: .6rem; align-items: baseline; padding: .15rem 0; }
+  dialog li button { flex: none; }
 </style>
 <main>
   <div id="screen">
-  <iframe id="amiga" title="AMOS Professional running on an emulated Amiga" allow="autoplay; gamepad; fullscreen"></iframe>
+  <iframe id="amiga" title="AMOS Professional running on an emulated Amiga. Ctrl+L leads out of it, to the listing." allow="autoplay; gamepad; fullscreen"></iframe>
   <button id="guru" hidden><b>Software Failure.&nbsp; Press left mouse button to continue.<br>Guru Meditation #414D4F53.50524F21</b></button>
   <textarea id="typing" aria-label="Type into AMOS" tabindex="-1" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
   <div id="halves" aria-hidden="true"><span>Move</span><span>Fire</span></div>
@@ -118,7 +122,8 @@
   <button id="faster" aria-pressed="false" disabled>Faster Amiga <span>(Ctrl+G)</span></button>
   <button id="list" aria-pressed="false" aria-controls="listing" disabled>Listing <span>(Ctrl+L)</span></button>
   <button id="download" disabled>Download program <span>(Ctrl+D)</span></button>
-  <button id="again" disabled>Start again</button>
+  <button id="mute" aria-pressed="false" hidden>Mute</button>
+  <button id="again" disabled>Delete session</button>
   <p id="kept"></p>
   <p>AMOS Professional © 1992 Europress Software, © 2020 François Lionet · <a href="licences/">Licences and source</a></p>
 </footer>
@@ -128,7 +133,7 @@
 <noscript>This page needs JavaScript.</noscript>
 <script type="module">
 import { checkProgram, hasFile, insertProgram, readProgram } from './state.js';
-import { findTables, isChanged, listingText, movePointer, onCommand, readBytes, workbenchShows } from './listing.js';
+import { findTables, isChanged, isRunning, listingText, movePointer, onCommand, readBytes, workbenchShows } from './listing.js';
 const $ = id => document.getElementById(id);
 const status = $('status'), frame = $('amiga');
 // The Amiga's key for each character, with Shift (0x60) in front where it needs that. AMOS runs with the American layout.
@@ -226,7 +231,7 @@ try {
   // Before the session is loaded, so that a broken one can always be got rid of.
   $('again').disabled = false;
   $('again').onclick = async () => {
-    if (!confirm('Start again with an empty AMOS? Your session will be deleted.')) return;
+    if (!confirm('Delete your session and start with an empty AMOS?')) return;
     stopped = true; // reloading hides the page, which would keep the session again
     clearTimeout(due);
     try {
@@ -315,7 +320,7 @@ try {
   addEventListener('beforeunload', e => {
     if (stopped || kept === changes) return;
     keep();
-    e.preventDefault(); // the browser asks first; staying for a moment is enough to save
+    if (hasWork()) e.preventDefault(); // the browser asks first; staying for a moment is enough to save
   });
   // Going back in the browser can revive this page with an old machine, which must not replace newer work.
   addEventListener('pageshow', e => {
@@ -451,7 +456,9 @@ try {
       showLink();
       $('note').textContent = lost;
       lost = '';
-      if (link) $('note').textContent += touch ? `Touch Run to start, Stop to end. ${touchHelp()}` : 'F1 runs the program. Ctrl+C stops it.';
+      if (file.play) play(file);
+      if (link) $('note').textContent += touch ? `Touch ${file.play ? '' : 'Run to start, '}Stop to end. ${touchHelp()}`
+        : `${file.play ? '' : 'F1 runs the program. '}Ctrl+C stops it.${file.play && joystick() ? ' The arrow keys move and Space fires.' : ''}`;
       keepSoon();
     } catch (e) {
       $('note').textContent = lost + e.message;
@@ -464,14 +471,25 @@ try {
     }
   }
   // A link is the address of an AMOS program, relative to this page or on a site that lets other sites read it.
-  function openLink(link) {
+  function openLink(link, how) {
     let name = link.split(/[?#]/)[0].split('/').pop() || 'Program.AMOS';
     try { name = decodeURIComponent(name); } catch {} // a stray % in the name
-    openProgram({ name, link, async arrayBuffer() {
+    openProgram({ name, link, ...how, async arrayBuffer() {
       const r = await fetch(link).catch(console.error);
       if (!r?.ok) throw new Error(`Could not download ${name}${r ? ` (${r.status})` : ''}. The link may be wrong, or its site may not allow this.`);
       return r.arrayBuffer();
     } });
+  }
+  // Runs the program once AMOS has loaded it, with the joystick if it needs one.
+  function play({ needsJoystick = false }) {
+    if (controller === 'none' && joystick() !== needsJoystick) useJoystick(needsJoystick);
+    const at = machine;
+    send(async () => {
+      for (let tries = 0; tries < 100 && at === machine && !(fromAmos(readBytes)?.[0]); tries++) await run(0.2, false);
+      await run(0.5, false);
+      await tap([0x50]); // F1
+    });
+    amiga.connect_audio_processor().catch(console.error);
   }
   function openEarly() { // a file that came while the page was busy
     const file = early;
@@ -508,6 +526,7 @@ try {
     for (let last; last !== sending;) await (last = sending); // what was typed belongs in the file
     if (busy) return;
     if (!changes && !start.version) { $('note').textContent = 'There is no program to download yet.'; return; }
+    if (fromAmos(isRunning)) { $('note').textContent = `A program is running. Stop it first${touch ? '' : ' with Ctrl+C'}, and go back to the editor.`; return; }
     releaseKeys();
     keep();
     const before = snapshot();
@@ -686,6 +705,16 @@ try {
   };
   $('faster').disabled = false;
 
+  // The emulator remembers its volume by itself. Phones and tablets have buttons for it.
+  $('mute').hidden = touch;
+  $('mute').setAttribute('aria-pressed', Number(amiga.document.getElementById('volume-slider').value) === 0);
+  $('mute').onclick = () => {
+    const on = $('mute').getAttribute('aria-pressed') !== 'true';
+    amiga.set_volume(on ? 0 : 0.5); // 0.5 is where the emulator starts
+    $('mute').setAttribute('aria-pressed', on);
+    frame.focus();
+  };
+
   // What the Amiga can type of a text. Phones like to replace quotes and dashes.
   const typeable = text => [...text.replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/…/g, '...').replace(/\u00A0/g, ' ')]
     .filter(c => KEYS[c]).join('');
@@ -840,6 +869,7 @@ try {
     showListing();
   }
   $('list').onclick = e => {
+    if (!e.detail && !$('listing').hidden && document.activeElement !== $('text')) { $('text').focus(); return; } // by key, first there
     toggleListing($('listing').hidden);
     // The emulator never lets go of Tab, so opening by key is the way to scroll and copy without a mouse.
     (e.detail || $('listing').hidden ? frame : $('text')).focus();
@@ -863,13 +893,17 @@ try {
   // A click beside the buttons must not take the keyboard away from AMOS.
   document.addEventListener('mousedown', e => { if (!e.target.closest('button, a, #text, dialog')) { e.preventDefault(); frame.focus(); } });
   $('list').disabled = false;
-  if (!touch && !start.version) $('note').textContent = lost + 'New here? Try "Examples and games". The right mouse button opens AMOS\'s menus, and Esc frees the mouse.';
+  if (!touch && !start.version) $('note').textContent = lost + 'New here? Try "Examples and games". Right mouse button: AMOS\'s menus. Esc: frees the mouse. Ctrl+L, then Tab: to the buttons.';
   if (!touch && matchMedia('(min-width: 1200px)').matches) toggleListing(true); // room for both
   $('examples').onclick = () => {
     amiga.document.exitPointerLock?.(); // iPhones have none
     if (!$('library').open) $('library').showModal();
   };
   $('library').onclose = () => frame.focus();
+  $('library').onclick = e => { // a click outside
+    const box = $('library').getBoundingClientRect();
+    if (e.target === $('library') && (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)) $('library').close();
+  };
   open = openProgram;
   acceptDrops(amiga.document);
   document.body.classList.add('ready');
@@ -883,7 +917,7 @@ try {
     for (const { title, programs } of groups) {
       const heading = document.createElement('h2'), list = document.createElement('ul');
       heading.textContent = title;
-      for (const { file, name, about, compiled } of programs) {
+      for (const { file, name, about, compiled, joystick } of programs) {
         const item = document.createElement('li'), address = `library/${file.split('/').pop()}`;
         const link = (text, address) => {
           const a = document.createElement('a');
@@ -898,8 +932,14 @@ try {
           return a;
         };
         // The compiled version is faster, but has no listing to read.
-        item.append(link(name, compiled ? address.replace(/\.AMOS$/, '_C.AMOS') : address), ` ${about}`);
-        if (compiled) item.append(' ', link('Source', address));
+        const fastest = compiled ? address.replace(/\.AMOS$/, '_C.AMOS') : address;
+        const button = document.createElement('button'), text = document.createElement('span');
+        button.textContent = 'Play';
+        button.setAttribute('aria-label', `Play ${name}`);
+        button.onclick = () => { $('library').close(); openLink(fastest, { play: true, needsJoystick: joystick }); };
+        text.append(link(name, fastest), ` ${about}`);
+        if (compiled) text.append(' ', link('Source', address));
+        item.append(button, text);
         list.append(item);
       }
       $('library').append(heading, list);

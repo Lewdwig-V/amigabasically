@@ -60,6 +60,12 @@ export function isChanged(peek, tables) {
   return memory.word(window + EDITED) !== 0 || memory.byte(memory.long(window + 4) + CHANGED) !== 0;
 }
 
+// Whether a program is running (Edt_Runned), or undefined if AMOS is not at `tables` any more.
+export function isRunning(peek, tables) {
+  const memory = reader(peek);
+  if (tables !== undefined && listingAt(memory, tables)) return memory.long(tables + TO_WINDOW + 4) !== 0;
+}
+
 // Whether AMOS has gone to the back and shows the Workbench, or undefined if AMOS is not at `tables` any more.
 export function workbenchShows(peek, tables) {
   const memory = reader(peek);

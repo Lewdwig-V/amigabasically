@@ -130,8 +130,7 @@ const NUMBERS = [
     await listed('Rem "PHONE"');
     await page.focus('#amiga');
     await shot('4b-listing');
-    await page.keyboard.press('Control+l');
-    await page.keyboard.press('Control+l');
+    await page.keyboard.press('Control+l'); // to the listing, which is already open
     await page.click('#hide');
     assert(!await page.isVisible('#listing'));
 

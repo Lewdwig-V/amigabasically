@@ -6,7 +6,7 @@ AMOS Professional in a browser tab, on vAmigaWeb and the AROS ROM. The page open
 Drop a `.AMOS` file on it, or press "Open a program", and it loads into the editor.
 "Download program" saves what is in the editor as a `.AMOS` file.
 Your session is kept in the browser, so you can close the tab and carry on later.
-"Examples and games" lists some of the programs that came with AMOS, and a link can open any program.
+"Examples and games" lists some of the programs that came with AMOS. "Play" starts one, and its name opens it in the editor. A link can open any program.
 AMOS's WB button shows a Guru Meditation, because the AROS ROM has no Workbench. A click leads back.
 "Faster Amiga" (Ctrl+G) runs the processor at 28 MHz instead of 7. Big games get smoother, but some programs then run too fast.
 Many games need a joystick: Ctrl+J makes the arrow keys and Space one, and back. While it is on, those keys do not work in the editor.
@@ -26,7 +26,7 @@ Tested with the AROS ROM of 2026-12-29, on a 68000 with 2 MB chip and 2 MB fast 
 | `AMAL_1.AMOS` and `Wonderland.AMOS` | Work: sprites, scrolling, joystick, sampled sound |
 | Save the state, reload, restore | Works: 27 MB, or 2.5 MB gzipped |
 
-Sessions saved before these fixes keep the old ROM and AMOS until a program is opened or "Start again" is pressed.
+Sessions saved before these fixes keep the old ROM and AMOS until a program is opened or "Delete session" is pressed.
 
 These things had to be fixed, in `tools/build_disk.py` and `tools/build_site.js`:
 
@@ -58,6 +58,7 @@ The page then restores the state and presses Return.
 - The page asks first if it would replace a program that you changed.
 - Reloading, or following the same link again, returns to your session. Choosing the program under "Examples and games" opens it afresh.
 - `web/library.json` lists the examples. `tools/build_site.js` copies them from the AMOS repository, and our own from `web/demos`. The pictures and music of AMOS's examples are already on the emulated disk.
+- With `"joystick": true` there, "Play" turns the joystick on.
 - With `"compiled": true` there, the name opens the compiled file, which has `_C` in its name, and "Source" opens the program itself.
 
 ## How downloading works
@@ -111,7 +112,7 @@ The names of the instructions come from AMOS's own tables in that memory, extens
 
 - It opens by itself in windows at least 1200 pixels wide, except on phones and tablets.
 - A line you type appears once the cursor leaves it, because AMOS stores it then.
-- Opening it with Ctrl+L puts the keyboard there, to scroll and copy. Ctrl+L again closes it and returns to AMOS.
+- Ctrl+L opens it and puts the keyboard there, to scroll and copy, or to go on to the buttons with Tab. Ctrl+L again closes it and returns to AMOS.
 - Folded procedures are shown in full. Of locked ones only the first line is shown, as in AMOS.
 - The text is the same as AMOS's own "Save Ascii" for all 196 bundled programs, except that a note marks the two locked procedures. The last digit of a decimal number can differ in rare cases.
 - `web/amos.woff2` is the font AMOS draws with, AROS's Topaz. `tools/build_font.py` makes it from AROS's source.
@@ -123,8 +124,8 @@ Three seconds after the last key or click, at least every ten seconds while you 
 - There is one session per browser. With two tabs open, the last one to save wins.
 - It needs https or localhost, and the browser may delete it, for example when you clear site data.
 - A newer emulator cannot reopen it. The page says so and starts afresh.
-- "Start again" deletes it.
-- If you leave before the last change is saved, the browser asks first. Leaving anyway loses about the last three seconds.
+- "Delete session" deletes it.
+- If you changed the program and leave before the last change is saved, the browser asks first. Leaving anyway loses about the last three seconds.
 
 ## Build it
 
