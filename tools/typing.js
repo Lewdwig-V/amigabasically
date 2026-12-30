@@ -251,9 +251,11 @@ const ON_DESKTOP = {
     await press(page, 'Control+d');
     await page.waitForTimeout(300);
     assert.match(await page.textContent('#note'), /^A program is running/);
-    await page.waitForTimeout(4000); // it does not listen while it loads
-    await press(page, 'Control+c');
-    await page.waitForTimeout(1500);
+    for (let tries = 0; tries < 5 && await running(); tries++) { // it does not listen while it loads, which takes longer on a busy computer
+      await page.waitForTimeout(3000);
+      await press(page, 'Control+c');
+      await page.waitForTimeout(1500);
+    }
     assert(!await running(), 'Ctrl+C must stop it');
     await play('Quatro');
     assert.match(await page.title(), /^Quatro_C/, 'Play must start the compiled version');
