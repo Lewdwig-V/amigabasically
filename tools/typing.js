@@ -1,10 +1,11 @@
-// Type on a phone's keyboard in the built site, and get in the way while the text is still on its way to the Amiga.
+// Type in the built site, on a phone's keyboard and on a desktop, and get in the way while the text is still on its way to the Amiga.
 // usage: node tools/typing.js DIST
 const assert = require('assert');
-const { open } = require('./driver');
+const { open, type } = require('./driver');
 const [dist] = process.argv.slice(2);
 
 const PHONE = { viewport: { width: 390, height: 760 }, hasTouch: true, isMobile: true };
+const DESKTOP = { viewport: { width: 1366, height: 680 }, permissions: ['clipboard-read', 'clipboard-write'] };
 const LONG = 'Rem ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'; // takes the Amiga about 12 seconds
 
 // As when the phone shows another app.
@@ -13,13 +14,19 @@ const leave = page => page.evaluate(() => {
   document.dispatchEvent(new Event('visibilitychange'));
   Object.defineProperty(document, 'hidden', { configurable: true, value: false });
 });
+const openExample = async (page, file) => {
+  await page.evaluate(file => document.querySelector(`#library a[href$="${file}"]`).click(), file);
+  await page.waitForFunction(file => document.title.startsWith(file), file);
+  await page.waitForTimeout(3000);
+};
+const press = (page, keys) => page.keyboard.press(keys, { delay: 80 });
 const listed = async (page, text) => {
   await page.evaluate(() => { if (document.getElementById('listing').hidden) document.getElementById('list').click(); });
-  await page.waitForFunction(text => document.getElementById('text').textContent.trim() === text, text, { timeout: 25000 })
-    .catch(async () => assert.equal((await page.textContent('#text')).trim(), text));
+  await page.waitForFunction(text => document.getElementById('text').textContent.replace(/ +$/gm, '').trim() === text, text, { timeout: 25000 }) // AMOS puts a space after some words
+    .catch(async () => assert.equal((await page.textContent('#text')).replace(/ +$/gm, '').trim(), text));
 };
 
-const TESTS = {
+const ON_PHONE = {
   async 'leaving in the middle of a capital'(page) {
     const text = 'Rem "A"+"B":(C)*{D}_E?F!G@H#I$J%K^L&M';
     await page.keyboard.insertText(text);
@@ -58,6 +65,70 @@ const TESTS = {
     await page.keyboard.press('Enter');
     await listed(page, 'Rem a.ok');
   },
+  async 'stopping a program'(page) {
+    await page.tap('#typed');
+    await openExample(page, 'AMAL_4.AMOS');
+    await page.tap('#run');
+    await page.waitForTimeout(4000);
+    await page.tap('#stop');
+    await page.waitForTimeout(2000);
+    await page.tap('#keyboard');
+    await page.keyboard.press('Enter'); // closes AMOS's box that says so
+    await page.waitForTimeout(1500);
+    await page.keyboard.insertText('Rem STOPPED');
+    await page.keyboard.press('Enter');
+    await page.evaluate(() => document.getElementById('list').click());
+    await page.waitForFunction(() => document.getElementById('text').textContent.includes('Rem STOPPED'), null, { timeout: 10000 });
+  },
+};
+
+const PASTED = 'Rem "Pasted"\nFor I=1 To 10\n   If I>5\n      Print "Big",I;" of ";10\n   End If\nNext I\n'
+  + Array.from({ length: 24 }, (_, i) => `Print "Line ${i} (of 24)"+Str$(${i}*2)\n`).join('');
+const ON_DESKTOP = {
+  async 'pasting a program'(page) {
+    await press(page, 'ArrowUp');
+    await page.waitForTimeout(500);
+    await page.evaluate(text => navigator.clipboard.writeText(text), PASTED.replaceAll('\n', '\r\n'));
+    const start = Date.now();
+    await press(page, 'Control+v');
+    await page.keyboard.press('x'); // waits outside
+    await page.waitForFunction(() => document.getElementById('note').textContent === '', null, { timeout: 40000 });
+    console.log(`  ${PASTED.length} characters pasted in ${((Date.now() - start) / 1000).toFixed(1)} s`);
+    await listed(page, PASTED.trim());
+    await press(page, 'Control+v');
+    await page.waitForTimeout(300);
+    await press(page, 'Escape');
+    await page.waitForTimeout(1500);
+    assert.match(await page.textContent('#note'), /^Stopped/);
+    assert((await page.textContent('#text')).length < PASTED.length * 1.5, 'Esc must stop it');
+  },
+  async 'typing beside AMOS'(page) {
+    await press(page, 'ArrowUp');
+    await page.waitForTimeout(500);
+    await page.mouse.click(1000, 300); // the listing
+    await type(page, 'Print "AB"\n');
+    await page.mouse.click(30, 665); // between the buttons
+    await type(page, 'Print "CD"\n');
+    await listed(page, 'Print "AB"\nPrint "CD"');
+  },
+  async 'asking before work is lost'(page) {
+    const asked = [];
+    page.on('dialog', d => asked.push(d.message()));
+    await openExample(page, 'AMAL_4.AMOS');
+    await press(page, 'F1');
+    await page.waitForTimeout(4000);
+    await press(page, 'Control+c');
+    await page.waitForTimeout(1500);
+    await openExample(page, 'AMAL_1.AMOS');
+    assert.deepEqual(asked, [], 'nothing was changed');
+    // Ctrl+Y deletes a line. Pressed inside the Amiga, so that the page knows as little as of a menu command.
+    await page.frame({ url: /emulator/ }).evaluate(async () => {
+      for (const [key, down] of [[0x63, 1], [0x15, 1], [0x15, 0], [0x63, 0]]) { Module._wasm_key(key, down); await new Promise(r => setTimeout(r, 80)); }
+    });
+    await page.waitForTimeout(500);
+    await openExample(page, 'AMAL_4.AMOS');
+    assert.equal(asked.length, 1, 'a line was deleted');
+  },
 };
 
 (async () => {
@@ -75,13 +146,15 @@ const TESTS = {
       await page.waitForTimeout(800);
       return page;
     };
-    const results = await Promise.allSettled(Object.entries(TESTS).map(async ([name, test]) => {
-      const page = await visit(await first.context().browser().newContext(PHONE));
-      await page.tap('#keyboard');
-      try { await test(page, visit); } catch (e) { throw new Error(`${name}: ${e.message}`); }
-      console.log(name, 'ok');
-    }));
-    for (const { reason } of results) if (reason) { console.error(reason.message); process.exitCode = 1; }
+    for (const [tests, options] of [[ON_PHONE, PHONE], [ON_DESKTOP, DESKTOP]]) {
+      const results = await Promise.allSettled(Object.entries(tests).map(async ([name, test]) => {
+        const page = await visit(await first.context().browser().newContext(options));
+        if (options === PHONE) await page.tap('#keyboard');
+        try { await test(page, visit); } catch (e) { throw new Error(`${name}: ${e.message}`); }
+        console.log(name, 'ok');
+      }));
+      for (const { reason } of results) if (reason) { console.error(reason.message); process.exitCode = 1; }
+    }
     assert.deepEqual(errors, [], 'page errors');
   } finally { await close(); }
 })().catch(e => { console.error(e.message); process.exit(1); });

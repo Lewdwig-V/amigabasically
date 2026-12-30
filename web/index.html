@@ -111,6 +111,7 @@
   <input id="file" type="file" hidden>
   <button id="examples" disabled>Examples and games <span>(Ctrl+E)</span></button>
   <button id="run" disabled>Run <span>(F1)</span></button>
+  <button id="stop" hidden>Stop</button>
   <button id="keyboard" hidden>Keyboard</button>
   <button id="menu" aria-pressed="false" hidden>Menu</button>
   <button id="joystick" aria-pressed="false" disabled>Joystick <span>(Ctrl+J)</span></button>
@@ -127,7 +128,7 @@
 <noscript>This page needs JavaScript.</noscript>
 <script type="module">
 import { checkProgram, hasFile, insertProgram, readProgram } from './state.js';
-import { findTables, listingText, movePointer, onCommand, readBytes, workbenchShows } from './listing.js';
+import { findTables, isChanged, listingText, movePointer, onCommand, readBytes, workbenchShows } from './listing.js';
 const $ = id => document.getElementById(id);
 const status = $('status'), frame = $('amiga');
 // The Amiga's key for each character, with Shift (0x60) in front where it needs that. AMOS runs with the American layout.
@@ -267,11 +268,7 @@ try {
     ({ typed, link } = start);
     if (start.name) setName(start.name);
   }
-  amiga.document.addEventListener('keydown', e => {
-    titleBox.abort();
-    // Running a program and moving about change nothing in it.
-    if (![...modifiers, 'F1', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && !(joystick() && e.key === ' ')) typed = true;
-  });
+  amiga.document.addEventListener('keydown', () => titleBox.abort());
   // The emulator takes every key, Tab included, so the buttons need shortcuts of their own.
   // AMOS itself uses Ctrl with A, B, C, F, K, M, P, Q, S, U and Y.
   // On this page too, for when a button has the focus.
@@ -301,7 +298,7 @@ try {
     waitingSince = undefined;
     if (stopped) return;
     if (frame.inert) { due = setTimeout(keep, 1000); return; } // AMOS is saving a program
-    const bytes = snapshot(), about = { version, typed, name, link, unsent: [...unsent] }, upTo = changes;
+    const bytes = snapshot(), about = { version, typed: hasWork(), name, link, unsent: [...unsent] }, upTo = changes;
     keeping = keeping.then(() => stopped || writeSession(bytes, about)).then(
       () => { kept = upTo; $('kept').textContent = 'Your session is kept in this browser.'; },
       e => { $('kept').textContent = 'Your session could not be kept in this browser.'; console.error(e); });
@@ -353,14 +350,21 @@ try {
   }
   const forgetTyping = () => { machine++; unsent.length = 0; }; // it was meant for the program that goes away
   // Typed text, which is kept with the session until the Amiga has it.
-  function sendKeys(keys) {
+  function sendKeys(keys, fast) {
     unsent.push(keys);
-    send(() => tap(keys, () => unsent.shift()));
+    send(() => tap(keys, () => unsent.shift(), fast));
   }
   if (start.version) {
     releaseKeys(); // the session may have been kept in the middle of a key
-    start.unsent?.forEach(sendKeys);
+    start.unsent?.forEach(keys => sendKeys(keys));
   }
+
+  // Whether opening another program would lose something. Once true it stays so, because AMOS only saves to the disk that goes away too.
+  function hasWork() {
+    if (fromAmos(isChanged)) typed = true;
+    return typed || unsent.length > 0;
+  }
+  setInterval(() => { if (!document.hidden && !frame.inert && !busy) hasWork(); }, 1000);
 
   // The address names the program that is open, so it can be shared and reloading keeps the session.
   const addressOf = link => '?open=' + encodeURIComponent(link).replaceAll('%2F', '/');
@@ -379,7 +383,7 @@ try {
       insertProgram(state, program);
       $('note').textContent = '';
       // Asked last, so that nothing typed during the download is lost unasked.
-      if (typed && !confirm(`Open ${file.name}? What you typed in AMOS will be lost.`)) { showLink(); return; }
+      if (hasWork() && !confirm(`Open ${file.name}? Your changes to the program in AMOS will be lost.`)) { showLink(); return; }
       titleBox.abort();
       const fast = isFast();
       forgetTyping();
@@ -393,11 +397,11 @@ try {
       showLink();
       $('note').textContent = lost;
       lost = '';
-      if (link) $('note').textContent += touch ? `Touch Run to start. ${touchHelp()}` : 'F1 runs the program. Ctrl+C stops it.';
+      if (link) $('note').textContent += touch ? `Touch Run to start, Stop to end. ${touchHelp()}` : 'F1 runs the program. Ctrl+C stops it.';
       keepSoon();
     } catch (e) {
       $('note').textContent = lost + e.message;
-      if (name || typed) showLink(); // otherwise reloading tries the link again
+      if (name || hasWork()) showLink(); // otherwise reloading tries the link again
       console.error(e);
     } finally {
       busy = false;
@@ -429,17 +433,20 @@ try {
     while (now() >= start && now() < end) await new Promise(r => setTimeout(r, 10));
     amiga.Module._wasm_set_manual_warp(0);
   }
-  async function tap(keys, pressed) {
+  async function tap(keys, pressed, fast) {
     const at = machine;
+    // Whole frames, two for each step. Running freely at full speed could hold a key so long that AMOS repeats it.
+    const wait = fast ? () => { for (let i = 0; i < 2; i++) amiga.Module._wasm_execute_one_frame(); } : () => run(0.04, false);
+    if (fast) await new Promise(r => setTimeout(r)); // for the page itself
     for (let n = 1; n <= keys.length; n++) {
       if (at !== machine) return; // another program was opened
       // The earlier ones too, because leaving the page lets go of Shift. Pressing a held key does nothing.
       for (const key of keys.slice(0, n)) amiga.Module._wasm_key(key, 1);
       if (n === keys.length) pressed?.();
-      await run(0.04, false);
+      await wait();
     }
     if (at !== machine) return;
-    for (const key of [...keys].reverse()) { amiga.Module._wasm_key(key, 0); await run(0.04, false); }
+    for (const key of [...keys].reverse()) { amiga.Module._wasm_key(key, 0); await wait(); }
   }
 
   // AMOS writes the file itself, with its own Save As, on a machine that is put back afterwards as it was.
@@ -526,6 +533,8 @@ try {
     frame.focus();
   };
   $('run').disabled = false;
+  $('stop').hidden = !touch; // others have Ctrl+C
+  $('stop').onclick = () => { send(() => tap([0x63, 0x33])); frame.focus(); };
   function closeTitleBox() {
     if (titleBox.signal.aborted) return false;
     titleBox.abort();
@@ -626,10 +635,42 @@ try {
   // What the Amiga can type of a text. Phones like to replace quotes and dashes.
   const typeable = text => [...text.replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/…/g, '...').replace(/\u00A0/g, ' ')]
     .filter(c => KEYS[c]).join('');
-  function sendText(text) {
+  function sendText(text, fast) {
     if (frame.inert) return;
-    typed = true;
-    for (const c of typeable(text)) sendKeys(KEYS[c]);
+    for (const c of typeable(text)) sendKeys(KEYS[c], fast);
+  }
+  // Pasted text is typed in. Until that is done other keys wait outside, or they would end up in the middle of it.
+  let pasting = false;
+  function paste(e) {
+    if (e.target === field || $('library').open) return; // the field sends its text itself
+    e.preventDefault();
+    e.stopPropagation();
+    const text = e.clipboardData.getData('text');
+    frame.focus();
+    if (pasting || frame.inert || !typeable(text)) return;
+    const at = machine;
+    pasting = true;
+    $('note').textContent = 'Typing what you pasted. Esc stops.';
+    if (closeTitleBox()) send(() => run(0.5, false));
+    sendText(text, true);
+    sending = sending.then(() => {
+      pasting = false;
+      if (at === machine) $('note').textContent = '';
+    });
+  }
+  for (const doc of [document, amiga.document]) {
+    doc.addEventListener('paste', paste, true);
+    doc.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') { // the browser answers with a paste, if the emulator does not get the key
+        e.stopImmediatePropagation();
+        if (e.repeat) e.preventDefault();
+        releaseKeys();
+      } else if (pasting && !modifiers.includes(e.key)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.key === 'Escape') { forgetTyping(); releaseKeys(); $('note').textContent = 'Stopped. The rest was not typed.'; }
+      }
+    }, true);
   }
   const field = $('typing'), EMPTY = 'x'; // something to delete, or some keyboards do not report Backspace
   let before = field.value = EMPTY;
@@ -682,7 +723,6 @@ try {
       const up = new Promise(resolve => {
         for (const type of ['pointerup', 'pointercancel']) button.addEventListener(type, resolve, { once: true });
       });
-      if (keys[0] === 0x42) typed = true; // Tab; the others change nothing in the program
       send(async () => {
         const at = machine;
         for (const key of keys) if (at === machine) { amiga.Module._wasm_key(key, 1); await run(0.04, false); }
@@ -691,7 +731,7 @@ try {
         await run(0.04, false);
       });
     };
-    button.onclick = e => { if (!e.detail) { typed ||= keys[0] === 0x42; send(() => tap(keys)); } }; // from a screen reader or a real keyboard
+    button.onclick = e => { if (!e.detail) send(() => tap(keys)); }; // from a screen reader or a real keyboard
   }
 
   // The listing follows the program in AMOS's memory. AMOS stores a line there once the cursor leaves it.
@@ -750,13 +790,26 @@ try {
     // The emulator never lets go of Tab, so opening by key is the way to scroll and copy without a mouse.
     (e.detail || $('listing').hidden ? frame : $('text')).focus();
   };
+  let shift; // which one is down
   $('text').onkeydown = e => {
+    if (e.key === 'Shift') shift = e.code;
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && ([...e.key].length === 1 || ['Enter', 'Backspace', 'Delete'].includes(e.key))) {
+      // The listing looks like an editor, but the program is written in AMOS. The key goes there, and the next ones by themselves.
+      e.preventDefault();
+      frame.focus();
+      for (const [key, code] of [...e.shiftKey ? [['Shift', shift ?? 'ShiftLeft']] : [], [e.key, e.code]])
+        amiga.document.body.dispatchEvent(new amiga.KeyboardEvent('keydown', { key, code, shiftKey: e.shiftKey, bubbles: true, cancelable: true }));
+      return;
+    }
     if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'a') return;
     e.preventDefault();
     getSelection().selectAllChildren($('text')); // not the rest of the page
   };
   $('hide').onclick = $('list').onclick;
+  // A click beside the buttons must not take the keyboard away from AMOS.
+  document.addEventListener('mousedown', e => { if (!e.target.closest('button, a, #text, dialog')) { e.preventDefault(); frame.focus(); } });
   $('list').disabled = false;
+  if (!touch && !start.version) $('note').textContent = lost + 'New here? Try "Examples and games". The right mouse button opens AMOS\'s menus, and Esc frees the mouse.';
   if (!touch && matchMedia('(min-width: 1200px)').matches) toggleListing(true); // room for both
   $('examples').onclick = () => {
     amiga.document.exitPointerLock?.(); // iPhones have none

@@ -45,7 +45,7 @@ The disk holds a blank `Program.AMOS`. A second saved state, `load.bin`, has AMO
 To open a file, `web/state.js` writes it over the blank one inside the state and corrects vAmiga's checksum.
 The page then restores the state and presses Return.
 
-- Opening a program replaces the whole session. The page asks first if you have typed anything.
+- Opening a program replaces the whole session. The page asks first if AMOS says that the program was changed, or if text is still on its way to it.
 - Programs can be up to 2 MB. Listings over 128 KB make AMOS ask whether to enlarge its buffer.
 - AMOS always shows the name as `Program.AMOS`. Files that a program loads from its own disk are not brought along.
 
@@ -55,7 +55,7 @@ The page then restores the state and presses Return.
 `?open=https://raw.githubusercontent.com/someone/something/main/Game.AMOS`.
 
 - The address is relative to the page. Another site must allow other sites to read its files (CORS), as raw.githubusercontent.com does.
-- The page asks first if it would replace something you typed.
+- The page asks first if it would replace a program that you changed.
 - Reloading, or following the same link again, returns to your session. Choosing the program under "Examples and games" opens it afresh.
 - `web/library.json` lists the examples. `tools/build_site.js` copies them from the AMOS repository, and our own from `web/demos`. The pictures and music of AMOS's examples are already on the emulated disk.
 - With `"compiled": true` there, the name opens the compiled file, which has `_C` in its name, and "Source" opens the program itself.
@@ -69,6 +69,11 @@ Then it puts the machine back as it was before. This takes about 6 seconds.
 - The file is named after the one you opened, or `Program.AMOS`.
 - AMOS may write the banks in another order than the original file. Their contents stay the same.
 - While the screen holds the mouse, press Ctrl+D, or Esc first to free the mouse for the button.
+
+## How pasting works
+
+Ctrl+V types the text into the editor key by key, about 40 characters a second, and AMOS formats it as if you had typed it. Esc stops that.
+Characters that an American Amiga keyboard lacks are left out.
 
 ## How touch works
 
