@@ -306,12 +306,12 @@ try {
       () => { kept = upTo; $('kept').textContent = 'Your session is kept in this browser.'; },
       e => { $('kept').textContent = 'Your session could not be kept in this browser.'; console.error(e); });
   }
-  // A second after the last change, but within ten seconds when the changes do not stop.
+  // Three seconds after the last change, because it stops the Amiga for a moment, but within ten seconds when the changes do not stop.
   function keepSoon() {
     changes++;
     waitingSince ??= Date.now();
     clearTimeout(due);
-    due = setTimeout(keep, Math.min(1000, Math.max(0, waitingSince + 10000 - Date.now())));
+    due = setTimeout(keep, Math.min(3000, Math.max(0, waitingSince + 10000 - Date.now())));
   }
   amiga.document.addEventListener('keydown', e => { if (!modifiers.includes(e.key)) keepSoon(); });
   amiga.document.addEventListener('pointerup', keepSoon);
@@ -508,6 +508,7 @@ try {
     for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'])
       amiga.document.addEventListener(type, touchMouse, { capture: true, passive: false });
     $('menu').hidden = false;
+    $('menu').onmousedown = e => e.preventDefault(); // or AMOS loses the focus and with it the button, and the click holds it again
     $('menu').onclick = () => {
       if (frame.inert) return;
       closeTitleBox();

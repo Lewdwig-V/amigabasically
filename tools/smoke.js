@@ -4,6 +4,29 @@ const fs = require('fs'), path = require('path'), assert = require('assert');
 const { open, type } = require('./driver');
 const [dist, out, program] = process.argv.slice(2);
 
+// Lines as AMOS stores them, and the text that its own Save Ascii makes of them.
+const NUMBERS = [
+  ['0a010006000002016100ffa20046800000400000', 'A#=0.5'],
+  ['0a010006000002016100ffa20046cccccd3d0000', 'A#=0.1'],
+  ['0b010006000002016100ffa2ffca00468000003f0000', 'A#=-0.25'],
+  ['0a010006000002016100ffa20046000000000000', 'A#=0.0'],
+  ['0a010006000002016100ffa2004683126e370000', 'A#=0.001'],
+  ['0a010006000002016100ffa20046d1b716330000', 'A#=1E-04'],
+  ['0a010006000002016100ffa200468173f7340000', 'A#=1.23456 E-04'],
+  ['0a010006000002016100ffa20046c34ff3510000', 'A#=99999.9'],
+  ['0a010006000002016100ffa20046f423f0540000', 'A#=999999.0'],
+  ['0a010006000002016100ffa20046f42400540000', 'A#=1E+06'],
+  ['0a010006000002016100ffa2004696b438550000', 'A#=1.23456 E+06'],
+  ['0c010006000002016100ffa22b6a3fb999999999999a0000', 'A#=0.1'], // from here in double precision
+  ['0c010006000002016100ffa22b6a3ee4f8b588e368f10000', 'A#=1e-005.0'],
+  ['0c010006000002016100ffa22b6a4345ee2a2eb5a5c40000', 'A#=1.23456789012346e+016'],
+  ['0c010006000002016100ffa22b6a4271f71fb04cb8000000', 'A#=1234567890123.5'],
+  ['0a010006000002006200ffa20036ffffffff0000', 'B=$FFFFFFFF'],
+  ['0a010006000002006200ffa2001e0000000b0000', 'B=%1011'],
+  ['0b010006000002006200ffa2ffca003e000000010000', 'B=-1'],
+  ['0a010006000002006200ffa2003e7fffffff0000', 'B=2147483647'],
+];
+
 (async () => {
   assert(program, 'usage: node tools/smoke.js DIST OUT_DIR PROGRAM.AMOS');
   fs.mkdirSync(out, { recursive: true });
@@ -36,6 +59,12 @@ const [dist, out, program] = process.argv.slice(2);
       for (const type of ['dragover', 'drop'])
         document.getElementById('canvas').dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
     }, [name, [...bytes]]);
+
+    const numbers = await amiga.evaluate(async bytes => {
+      const { findTables, listingText } = await import('../listing.js'), peek = at => Module._wasm_peek(at);
+      return listingText(Uint8Array.from(bytes), peek, findTables(peek));
+    }, [...Buffer.from(NUMBERS.map(([line]) => line).join('') + '0000', 'hex')]);
+    assert.deepEqual(numbers.split('\n'), NUMBERS.map(([, text]) => text), 'the listing writes numbers differently from AMOS');
 
     await page.mouse.click(500, 350); // dismisses the title box and lets the browser play sound
     await page.waitForTimeout(1500);
@@ -113,7 +142,7 @@ const [dist, out, program] = process.argv.slice(2);
     await page.click('#guru');
     await page.waitForSelector('#guru', { state: 'hidden', timeout: 5000 });
     assert(await ramHas('KEPTMARK'));
-    await page.waitForTimeout(4000); // kept 1 s after the last key
+    await page.waitForTimeout(5000); // kept 3 s after the last key
     assert.match(await page.textContent('#kept'), /is kept/);
 
     const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+d')]);
@@ -191,6 +220,12 @@ const [dist, out, program] = process.argv.slice(2);
     await shot('7-copied');
     assert(await ramHas('COPIED'), 'Screen Copy is slow or wrong');
     assert(await ramHas('MOVED'), 'setting Dir$ failed');
+
+    // The emulator would run a script from its own address, on our origin.
+    await page.goto(`${base}emulator/index.html#${encodeURIComponent('{"startup_script":"localStorage.lured = 1"}')}`);
+    await page.waitForURL(base);
+    await page.waitForSelector('body.ready');
+    assert.equal(await page.evaluate(() => localStorage.lured), undefined, 'a link ran a script');
 
     assert.deepEqual(outside, [], 'requests to other servers');
     assert.deepEqual(errors, [], 'page errors');

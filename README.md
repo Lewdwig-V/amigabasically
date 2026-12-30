@@ -108,19 +108,20 @@ The names of the instructions come from AMOS's own tables in that memory, extens
 
 ## How the session is kept
 
-One second after the last key or click, at least every ten seconds while you keep typing, and when the tab is hidden, the page saves the whole machine to the browser's cache storage (about 3 MB).
+Three seconds after the last key or click, at least every ten seconds while you keep typing, and when the tab is hidden, the page saves the whole machine to the browser's cache storage (about 3 MB).
 
 - There is one session per browser. With two tabs open, the last one to save wins.
 - It needs https or localhost, and the browser may delete it, for example when you clear site data.
 - A newer emulator cannot reopen it. The page says so and starts afresh.
 - "Start again" deletes it.
-- If you leave before the last change is saved, the browser asks first. Leaving anyway loses about the last second.
+- If you leave before the last change is saved, the browser asks first. Leaving anyway loses about the last three seconds.
 
 ## Build it
 
 Get the [AMOS repository](https://github.com/AOZ-Studio/AMOS-Professional-Official), a checkout of
-[vAmigaWeb.github.io](https://github.com/vAmigaWeb/vAmigaWeb.github.io), and an extracted
+[vAmigaWeb.github.io](https://github.com/vAmigaWeb/vAmigaWeb.github.io) at commit `a527282d106214ee6ae4ea5641b30c70d83f5b1f`, and an extracted
 [AROS amiga-m68k boot ISO](https://sourceforge.net/projects/aros/files/nightly2/), the nightly of 2026-12-29 (commit aea7220ba4).
+Keep that commit unless you have a reason: every visitor loses the session kept in the browser when the emulator changes.
 Put the two licence texts in one folder as `AMOS.txt` and `vAmigaWeb.txt`
 (from the AMOS repository and the [vAmigaWeb source](https://github.com/vAmigaWeb/vAmigaWeb)).
 The build stops if the ROM is not the AROS version that `web/licences` describes: check the licences of the new version, then update that folder. Then:
@@ -131,8 +132,20 @@ The build stops if the ROM is not the AROS version that `web/licences` describes
     node tools/build_site.js <vAmigaWeb.github.io> <amos-repo>/AMOS <aros-iso> amos.hdf <licences> dist
     node tools/smoke.js dist out <amos-repo>/AMOS/Productivity1/Quatro.AMOS
     node tools/mouse.js dist out
+    node tools/typing.js dist
 
 `dist` is a plain static site. GitHub Pages serves the live one from the `gh-pages` branch, which holds the contents of `dist` and an empty `.nojekyll`.
+To publish, build and test an up-to-date `main` as above, because an older one would take away what others have published. Then:
+
+    git worktree add ../pages gh-pages    # only the first time
+    git -C ../pages pull --ff-only
+    git -C ../pages rm -rq --ignore-unmatch .
+    cp -r dist/. ../pages/ && touch ../pages/.nojekyll
+    git -C ../pages add -A
+    git -C ../pages diff --cached --stat --ignore-space-at-eol  # only what you changed; state.bin and load.bin differ after every build
+    git -C ../pages commit -m "Publish the site built from $(git rev-parse --short HEAD)"
+    git -C ../pages push                  # refused if somebody published in the meantime: start again
+
 To look at it: `python -m http.server -d dist`, then open http://localhost:8000.
 
 ## Licence

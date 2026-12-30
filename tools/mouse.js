@@ -142,6 +142,11 @@ async function withFinger({ page, amiga, spot, ran, pointer, shot }) {
   assert(await held());
   await page.tap('#menu');
   assert(!await held(), 'Menu again must let go');
+  await page.tap('#menu');
+  await tap(NOWHERE);
+  assert(await held(), 'a tap beside the menu must leave it open');
+  await page.tap('#menu');
+  assert(!await held(), 'Menu again must let go after a tap too');
 
   // The emulator plays its drive noises this way, and the Amiga's own sound another.
   const noises = await amiga.evaluate(() => new Promise(resolve => {
