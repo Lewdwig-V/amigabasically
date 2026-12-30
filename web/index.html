@@ -326,7 +326,9 @@ try {
   // The page never sees a key come up once it has lost the focus, so AMOS would think it is still held,
   // also in the kept session: Ctrl+W closes the tab with Ctrl down.
   let finger; // the one that is the mouse on a touch screen
+  const held = new Map(), typing = new Set(), shifts = new Set(); // the Amiga's key for each one held on the keyboard; those that type a character; the Shift keys
   function releaseKeys() {
+    for (const keys of [held, typing, shifts]) keys.clear();
     if (finger) finger.gone = true; // the joystick, for one, would not tell when it lifts
     finger = undefined;
     holdMenu(false);
@@ -340,6 +342,58 @@ try {
     releaseKeys();
     keep();
   });
+
+  // The emulator goes by the place of a key, as if every keyboard were American. Here the character counts, so " is " on all of them.
+  // The page presses all keys itself, because the emulator delays its own until the next frame and they would arrive in another order.
+  const amigaKey = (key, down) => amiga.Module._wasm_key(key, down ? 1 : 0);
+  function keyDown(e) {
+    if (e.key === 'Shift') shifts.add(e.code);
+    if (held.has(e.code) && e.repeat) return true; // AMOS repeats a key by itself
+    if (['AltGraph', 'Dead'].includes(e.key)) return true; // Dead is the first half of an accent; the browser sends the character with the next key
+    if (joystick() && amiga.joystick_keydown_map[1][e.code]) return false;
+    const byPlace = () => {
+      const key = amiga.key_translation_map[e.code];
+      if (key === undefined) return;
+      held.set(e.code, key);
+      amigaKey(key, true);
+    };
+    if ([...e.key].length !== 1 || e.key === ' ' || e.code.startsWith('Numpad')) { byPlace(); return true; }
+    // AltGr, or Option on a Mac, is for characters. Windows reports it as Ctrl and Alt, which the Amiga must not see.
+    const third = e.getModifierState('AltGraph') || e.altKey && !/[a-z0-9]/i.test(e.key) && KEYS[e.key];
+    const command = !third && (e.ctrlKey || e.altKey || e.metaKey);
+    const keys = KEYS[command ? e.key.toLowerCase() : e.key];
+    // An Amiga with an American keyboard has no ä or £. In another alphabet, and with Option on a Mac, the place is all there is.
+    if (!keys) {
+      if (command || !/[\p{Script=Latin}\p{Script=Common}]/u.test(e.key)) byPlace();
+      return true;
+    }
+    if (third) for (const key of [0x63, 0x64, 0x65]) amigaKey(key, false);
+    if (!command) setShift(keys.length > 1);
+    typing.add(e.code);
+    held.set(e.code, keys.at(-1));
+    amigaKey(keys.at(-1), true);
+    return true;
+  }
+  function keyUp(e) {
+    if (e.key === 'Shift') shifts.delete(e.code);
+    if (e.key === 'Meta') releaseKeys(); // a Mac does not tell when the keys pressed with Cmd come up
+    if (!held.has(e.code)) return false;
+    amigaKey(held.get(e.code), false);
+    held.delete(e.code);
+    if (typing.delete(e.code) && !typing.size) setShift(shifts.size > 0);
+    return true;
+  }
+  // = needs Shift on a German keyboard and none on the Amiga.
+  function setShift(on) {
+    if (on && !shifts.size) amigaKey(0x60, true);
+    else if (on) for (const code of shifts) amigaKey(code === 'ShiftRight' ? 0x61 : 0x60, true);
+    else for (const key of [0x60, 0x61]) amigaKey(key, false);
+  }
+  for (const [type, ours] of [['keydown', keyDown], ['keyup', keyUp]]) {
+    const theirs = amiga[type];
+    amiga.document.removeEventListener(type, theirs);
+    amiga.document.addEventListener(type, e => { if (ours(e)) e.preventDefault(); else theirs(e); });
+  }
 
   // Keys that the page presses, one after the other, at a speed the Amiga can follow.
   let sending = Promise.resolve(), machine = 0;
