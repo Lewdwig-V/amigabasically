@@ -1,8 +1,8 @@
 [
   { "title": "Games", "programs": [
-    { "file": "Productivity2/Wonderland/Wonderland.AMOS", "name": "Dithell's Wonderland", "about": "A platform game with its own level editor. Joystick. Smoother with \"Faster Amiga\"." },
-    { "file": "Productivity1/Planet_Zybex/Zybex.AMOS", "name": "Planet Zybex", "about": "Fly through caves and shoot. Joystick." },
-    { "file": "Productivity1/SuperBlockout.AMOS", "name": "Super Block Out", "about": "Falling blocks. Keyboard or joystick." },
+    { "file": "Productivity2/Wonderland/Wonderland.AMOS", "joystick": true, "name": "Dithell's Wonderland", "about": "A platform game with its own level editor. Joystick. Smoother with \"Faster Amiga\"." },
+    { "file": "Productivity1/Planet_Zybex/Zybex.AMOS", "joystick": true, "name": "Planet Zybex", "about": "Fly through caves and shoot. Joystick." },
+    { "file": "Productivity1/SuperBlockout.AMOS", "joystick": true, "name": "Super Block Out", "about": "Falling blocks. Keyboard or joystick." },
     { "file": "Productivity1/Quatro.AMOS", "name": "Quatro", "about": "A board game against the computer or a friend. Mouse." },
     { "file": "Tutorial/Tutorials/AMAL/AMAL_7.AMOS", "name": "Canary Open Season", "about": "Target practice. Mouse." },
     { "file": "Tutorial/Tutorials/AMAL/AMAL_3.AMOS", "name": "Avoid the red balls", "about": "A very small game. Mouse." }
