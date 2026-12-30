@@ -70,6 +70,11 @@ Then it puts the machine back as it was before. This takes about 6 seconds.
 - AMOS may write the banks in another order than the original file. Their contents stay the same.
 - While the screen holds the mouse, press Ctrl+D, or Esc first to free the mouse for the button.
 
+## How the keyboard works
+
+The page looks at the character that a key types, not at the place of the key, so `"` and `(` work on every keyboard layout.
+Characters that an American Amiga keyboard lacks, such as £ and ä, do nothing. On a keyboard with another alphabet the letters go by their place.
+
 ## How pasting works
 
 Ctrl+V types the text into the editor key by key, about 40 characters a second, and AMOS formats it as if you had typed it. Esc stops that.

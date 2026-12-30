@@ -117,6 +117,61 @@ const ON_DESKTOP = {
     await type(page, 'Print "CD"\n');
     await listed(page, 'Print "AB"\nPrint "CD"');
   },
+  async 'other keyboards'(page) {
+    await press(page, 'ArrowUp');
+    await page.waitForTimeout(500);
+    const keyboard = await page.context().newCDPSession(page);
+    const SHIFT = 8, CTRL = 2, ALTGR = 3; // Ctrl and Alt, as Windows does
+    const send = (type, key, code, modifiers = 0) => keyboard.send('Input.dispatchKeyEvent', { type, key, code, modifiers, ...type === 'keyDown' && key.length === 1 && { text: key } });
+    const hold = async (modifier, keys) => { // keys overlap, as in fast typing
+      const names = { [SHIFT]: [['Shift', 'ShiftRight']], [CTRL]: [['Control', 'ControlLeft']], [ALTGR]: [['Control', 'ControlLeft'], ['AltGraph', 'AltRight']] }[modifier] ?? [];
+      for (const [key, code] of names) await send('rawKeyDown', key, code, modifier);
+      for (const [i, [key, code]] of keys.entries()) {
+        await send('keyDown', key, code, modifier);
+        await page.waitForTimeout(60);
+        if (i) await send('keyUp', ...keys[i - 1], modifier);
+        await page.waitForTimeout(60);
+      }
+      await send('keyUp', ...keys.at(-1), modifier);
+      for (const [key, code] of names) await send('keyUp', key, code);
+      await page.waitForTimeout(60);
+    };
+    const line = async (...parts) => { for (const [modifier, keys] of parts) await hold(modifier, keys); await press(page, 'Enter'); };
+    const rem = [[0, [['r', 'KeyR'], ['e', 'KeyE'], ['m', 'KeyM'], [' ', 'Space']]]];
+    // German: Shift for "=(A)/, none for z+#, AltGr for @[], and letters that the Amiga lacks
+    await line(...rem, [SHIFT, [['"', 'Digit2'], ['=', 'Digit0'], ['A', 'KeyA'], ['(', 'Digit8'], ['Z', 'KeyY'], [')', 'Digit9'], ['/', 'Digit7']]],
+      [0, [['z', 'KeyY'], ['ä', 'Quote'], ['+', 'BracketRight'], ['#', 'Backslash'], ['b', 'KeyB']]],
+      [ALTGR, [['@', 'KeyQ'], ['[', 'Digit8'], [']', 'Digit9']]], [0, [['c', 'KeyC']]]);
+    // French: Shift for digits. British: # and \. Russian: by place.
+    await line(...rem, [SHIFT, [['1', 'Digit1'], ['2', 'Digit2']]], [0, [['&', 'Digit1'], ['"', 'Digit3'], ['a', 'KeyQ'], ['q', 'KeyA'], ['#', 'Backslash'], ['3', 'Digit3'], ['#', 'Backslash'], ['\\', 'IntlBackslash'], ['\u0444', 'KeyA']]]);
+    // American, with a dead key in between
+    await line(...rem, [SHIFT, [['A', 'KeyA'], ['"', 'Quote'], ['B', 'KeyB']]], [0, [['Dead', 'Backquote'], ['^', 'Space'], ['=', 'Equal'], ['1', 'Digit1']]]);
+    await listed(page, 'Rem "=A(Z)/z+#b@[]c\nRem 12&"aq#3#\\a\nRem A"B^=1');
+    // The key marked Y deletes the line with Ctrl, wherever it is.
+    await press(page, 'ArrowUp');
+    await hold(CTRL, [['y', 'KeyZ']]);
+    await press(page, 'ArrowUp');
+    await listed(page, 'Rem "=A(Z)/z+#b@[]c\nRem 12&"aq#3#\\a');
+    // A Shift that is pressed during a character which needs it anyway must not leave the page's own one down.
+    const amiga = page.frame({ url: /emulator/ });
+    await amiga.evaluate(() => {
+      const press = Module._wasm_key;
+      window.down = new Set();
+      Module._wasm_key = (key, on) => { down[on ? 'add' : 'delete'](key); press(key, on); };
+    });
+    await send('keyDown', '&', 'Digit1');
+    await send('rawKeyDown', 'Shift', 'ShiftRight', SHIFT);
+    await send('keyUp', '&', 'Digit1', SHIFT);
+    await send('keyUp', 'Shift', 'ShiftRight');
+    assert.deepEqual(await amiga.evaluate(() => [...down]), [], 'keys left down');
+    // And one that comes and goes during such a character must not take its Shift away.
+    await send('keyDown', '&', 'Digit1');
+    await send('rawKeyDown', 'Shift', 'ShiftLeft', SHIFT);
+    await send('keyUp', 'Shift', 'ShiftLeft');
+    assert.deepEqual((await amiga.evaluate(() => [...down])).sort(), [0x07, 0x60].sort(), '& is Shift and 7');
+    await send('keyUp', '&', 'Digit1');
+    assert.deepEqual(await amiga.evaluate(() => [...down]), [], 'keys left down');
+  },
   async 'asking before work is lost'(page) {
     const asked = [];
     page.on('dialog', d => asked.push(d.message()));
