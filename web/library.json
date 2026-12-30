@@ -7,6 +7,11 @@
     { "file": "Tutorial/Tutorials/AMAL/AMAL_7.AMOS", "name": "Canary Open Season", "about": "Target practice. Mouse." },
     { "file": "Tutorial/Tutorials/AMAL/AMAL_3.AMOS", "name": "Avoid the red balls", "about": "A very small game. Mouse." }
   ] },
+  { "title": "Cracktros that cracked nothing", "programs": [
+    { "file": "demos/Syntax_Terror.AMOS", "compiled": true, "name": "Syntax Terror", "about": "Copper bars, a swinging logo and a scroller. Starts after about 15 seconds." },
+    { "file": "demos/Bob_Collision.AMOS", "compiled": true, "name": "Bob Collision", "about": "Twelve balls in front of a sunset. Starts after about 15 seconds." },
+    { "file": "demos/Wait_Vbl.AMOS", "compiled": true, "name": "Wait Vbl", "about": "A wire frame and a trainer menu, for keys 1 to 4. Starts after about 25 seconds." }
+  ] },
   { "title": "Effects", "programs": [
     { "file": "Tutorial/Tutorials/Multi_Rainbows.AMOS", "name": "Multi rainbows", "about": "Hundreds of colours on one screen. Click to see them." },
     { "file": "Tutorial/Tutorials/AMAL/AMAL_4.AMOS", "name": "Starfield", "about": "Stars and a scrolling copper bar." },

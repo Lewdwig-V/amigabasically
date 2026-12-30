@@ -161,6 +161,21 @@ const [dist, out, program] = process.argv.slice(2);
     await amiga.waitForFunction(() => port_state['2x'] === 'PULL_RIGHT' && port_state['2fire'] === 'PRESS_FIRE', null, { timeout: 3000 });
     await page.waitForTimeout(2500);
 
+    // A compiled example, which plays a tune once it has drawn its logo.
+    await page.keyboard.press('Control+e');
+    assert.deepEqual(await page.$$eval('#library a[href*="Syntax_Terror"]', links => links.map(a => `${a.textContent} ${a.href.split('/').pop()}`)),
+      ['Syntax Terror Syntax_Terror_C.AMOS', 'Source Syntax_Terror.AMOS']);
+    await page.click('#library a[href$="Syntax_Terror_C.AMOS"]');
+    await page.waitForFunction(() => document.title.startsWith('Syntax_Terror_C.AMOS'));
+    await page.waitForTimeout(4000);
+    await page.keyboard.press('F1', { delay: 60 });
+    await amiga.waitForFunction(() => {
+      const at = Module._wasm_get_sound_buffer_address() / 4;
+      return Module.HEAPF32.subarray(at, at + 2048).some(v => Math.abs(v) > 0.01);
+    }, null, { timeout: 40000 });
+    await page.waitForTimeout(3000);
+    await shot('5b-compiled');
+
     await reload(() => page.click('#again'));
     assert.equal(page.url(), base);
     await shot('6-again');

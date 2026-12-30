@@ -1,0 +1,200 @@
+' BOB COLLISION - a sunset, a row of balls and a scroller above the water
+' The balls are bobs on a double buffered screen. The two scrollers are moved by AMAL.
+' Written for amigabasically, 2026.
+Set Buffer 24
+Screen Open 0,320,34,16,Lowres : Hide : Curs Off : Flash Off : Cls 0
+Palette 0,$FFF,$FFD,$FEA,$FC7,$FA5,$F74,$D53,$FFF,$612,$201
+Screen Display 0,128,46,320,34
+Screen Open 1,320,132,8,Lowres : Curs Off : Flash Off : Cls 0
+Palette 0,$404,$808,$B2A,$E5B,$F9C,$FDE,$FFF
+Screen Display 1,128,82,320,132
+Dim NOTE(63),G(6),SX(255),SY(255)
+Global NOTE(),G()
+' The sky, and the water below it, are one rainbow on colour 0
+_SKY
+Rainbow 0,0,40,224
+' The big font: the small one made bold and stretched
+Screen Open 4,512,8,2,Lowres : Curs Off : Flash Off : Cls 0 : Screen Hide 4
+F$="" : For I=32 To 95 : F$=F$+Chr$(I) : Next
+Ink 1 : Gr Writing 0 : Text 0,6,F$ : Text 1,6,F$
+Screen Open 5,512,48,2,Lowres : Curs Off : Flash Off : Cls 0 : Screen Hide 5
+Zoom 4,0,0,256,8 To 5,0,0,512,24
+Zoom 4,256,0,512,8 To 5,0,24,512,48
+Screen Close 4
+' The same letters upside down and half as high, for the water
+Screen Open 6,512,24,2,Lowres : Curs Off : Flash Off : Cls 0 : Screen Hide 6
+For R=0 To 1 : For Y=0 To 11
+      Screen Copy 5,0,R*24+Y*2,512,R*24+Y*2+1 To 6,0,R*12+11-Y
+Next : Next
+Screen Open 3,704,25,2,Lowres : Curs Off : Flash Off : Palette 0,$402 : Cls 0
+Screen Display 3,128,216,320,25
+Screen Open 4,704,12,2,Lowres : Curs Off : Flash Off : Palette 0,$86A : Cls 0
+Screen Display 4,128,242,320,12
+Screen 0
+_WORD["BOB COLLISION",5,3]
+' One ball, lit from the upper left
+Screen 1
+For Y=0 To 15 : For X=0 To 15
+      D=(X*2-15)*(X*2-15)+(Y*2-15)*(Y*2-15)
+      If D<240
+         E=(X*2-9)*(X*2-9)+(Y*2-9)*(Y*2-9)
+         C=7-E/52 : If C<1 : C=1 : End If
+         Plot X,Y,C
+      End If
+Next : Next
+Get Bob 1,1,0,0 To 16,16 : Cls 0
+For I=0 To 255
+   A#=I*0.0245437
+   SX(I)=152+Int(138*Sin(A#)) : SY(I)=58+Int(56*Sin(A#))
+Next
+Double Buffer : Autoback 0 : Bob Update Off
+Channel 3 To Screen Offset 3
+Amal 3,"L: Let X=X+2; If X<352 Jump M; Let X=0; M: Let RA=X; Pause; Jump L"
+Channel 4 To Screen Offset 4
+Amal 4,"L: Let X=RA; Pause; Jump L"
+_SOUNDS
+T$="          BOB COLLISION PRESENTS: TWELVE BALLS, ONE SUNSET, NO GAME ...   "
+T$=T$+"EVERY BALL IS A BOB, AND NOT ONE OF THEM HAS COLLIDED YET ...   "
+T$=T$+"THE WATER IS THE SAME TEXT, UPSIDE DOWN AND HALF AS HIGH ...   "
+T$=T$+"HELLO TO EVERYBODY WHO DREW SPRITES ON SQUARED PAPER, AND TO THE CORNER SHOP FOR THE LONG CREDIT ...   "
+T$=T$+"IF YOU CAN READ THIS YOU ARE TOO CLOSE TO THE TELEVISION ...      PRESS A MOUSE BUTTON TO LEAVE      "
+TP=1 : SL=-1 : S=0 : A=0 : B=0 : C1=9 : C2=17
+Amal On : NX=Timer+5
+Do
+   Exit If Mouse Key
+   Screen 1 : Bob Clear
+   For N=0 To 11
+      Bob N,SX((A+N*C1) and 255),SY((B+N*C2) and 255),1
+   Next
+   Bob Draw : Screen Swap : Wait Vbl
+   Add A,4,0 To 65532 : Add B,6,0 To 65532
+   ' A new figure now and then
+   If(A and 1023)=0 : C1=5+Rnd(16) : C2=7+Rnd(24) : End If
+   X=Amreg(0)/16
+   While X<>SL
+      Add SL,1,0 To 21
+      C=Asc(Mid$(T$,TP,1))-32 : Add TP,1,1 To Len(T$)
+      X2=((SL+21) mod 22)*16 : CX=(C mod 32)*16 : CY=C/32*24
+      Screen Copy 5,CX,CY,CX+16,CY+24 To 3,X2,0
+      Screen Copy 5,CX,CY,CX+16,CY+24 To 3,X2+352,0
+      CY=C/32*12
+      Screen Copy 6,CX,CY,CX+16,CY+12 To 4,X2,0
+      Screen Copy 6,CX,CY,CX+16,CY+12 To 4,X2+352,0
+   Wend
+   If Timer>=NX
+      NX=NX+8
+      _NOTES[S]
+      Add S,1,0 To 63
+   End If
+Loop
+Amal Off : Play Off : Bob Off : Rainbow Del : Fade 1 : Wait 16 : Edit
+Procedure _WORD[W$,X0,Y0]
+   ' Seven rows of seven squares a letter, drawn in strips: shadow, body, bright top edge, dark bottom edge
+   For N=1 To Len(W$)
+      Restore FONT
+      Repeat
+         Read C$ : For R=0 To 6 : Read G(R) : Next
+      Until C$=Mid$(W$,N,1)
+      For K=0 To 3
+         For R=0 To 6
+            Y=Y0+R*4 : M=G(R)
+            If K=2 and R>0 : M=M and(127-G(R-1)) : End If
+            If K=3 and R<6 : M=M and(127-G(R+1)) : End If
+            B=9 : M=M*2
+            For I=0 To 7
+               If Btst(7-I,M)
+                  B=Min(B,I)
+               Else
+                  If B<9
+                     X=X0+(N-1)*24+B*3 : X2=X0+(N-1)*24+I*3-1
+                     If K=0 : Ink 10 : Bar X+2,Y+2 To X2+2,Y+5 : End If
+                     If K=1
+                        Ink 1+R : Bar X,Y To X2,Y+3
+                        Ink 8 : Draw X,Y To X,Y+3
+                        Ink 9 : Draw X2,Y To X2,Y+3
+                     End If
+                     If K=2 : Ink 8 : Draw X,Y To X2,Y : End If
+                     If K=3 : Ink 9 : Draw X,Y+3 To X2,Y+3 : End If
+                     B=9
+                  End If
+               End If
+            Next
+         Next
+      Next
+   Next
+   FONT:
+   Data " ",0,0,0,0,0,0,0
+   Data "B",126,99,99,126,99,99,126
+   Data "O",127,99,99,99,99,99,127
+   Data "C",127,96,96,96,96,96,127
+   Data "L",96,96,96,96,96,96,127
+   Data "I",28,28,28,28,28,28,28
+   Data "S",127,96,96,127,3,3,127
+   Data "N",99,115,123,111,103,99,99
+End Proc
+Procedure _SKY
+   ' From one colour to the next, over so many lines
+   Set Rainbow 0,0,240,"","",""
+   Restore SKY : Read R0,G0,B0 : L=0
+   For I=1 To 7
+      Read N,R1,G1,B1
+      For J=0 To N-1
+         R=R0+((R1-R0)*J)/N : G=G0+((G1-G0)*J)/N : B=B0+((B1-B0)*J)/N
+         Rain(0,L)=R*256+G*16+B : Inc L
+      Next
+      R0=R1 : G0=G1 : B0=B1
+   Next
+   SKY:
+   Data 0,0,3
+   Data 40,2,0,6
+   Data 40,6,1,7
+   Data 40,12,3,5
+   Data 36,15,8,2
+   Data 18,15,13,5
+   Data 26,1,1,5
+   Data 34,0,0,1
+End Proc
+Procedure _SOUNDS
+   ' Wave 2 is a saw for the bass, 3 a thin pulse, 4 a hollow square, 5 a sine for the drum
+   A$="" : B$="" : C$="" : D$=""
+   For I=0 To 255
+      A$=A$+Chr$((I+128) and 255)
+      V=-40 : If I<48 : V=100 : End If
+      B$=B$+Chr$(V and 255)
+      V=-70 : If I<128 : V=70 : End If
+      C$=C$+Chr$(V and 255)
+      D$=D$+Chr$(Int(120*Sin(I*0.0245437)) and 255)
+   Next
+   Set Wave 2,A$ : Set Wave 3,B$ : Set Wave 4,C$ : Set Wave 5,D$
+   Set Envel 2,0 To 1,50 : Set Envel 2,1 To 10,20 : Set Envel 2,2 To 2,0 : Set Envel 2,3 To 0,0
+   Set Envel 3,0 To 1,26 : Set Envel 3,1 To 6,6 : Set Envel 3,2 To 1,0 : Set Envel 3,3 To 0,0
+   Set Envel 4,0 To 2,44 : Set Envel 4,1 To 8,30 : Set Envel 4,2 To 16,0 : Set Envel 4,3 To 0,0
+   Set Envel 5,0 To 1,63 : Set Envel 5,1 To 5,0 : Set Envel 5,2 To 0,0
+   Set Envel 0,0 To 1,40 : Set Envel 0,1 To 4,0 : Set Envel 0,2 To 0,0
+   Wave 2 To %1 : Wave 3 To %10 : Wave 4 To %100
+   Restore TUNE : For I=0 To 63 : Read NOTE(I) : Next
+   TUNE:
+   Data 51,0,0,0,0,0,54,0,58,0,0,0,56,0,54,0
+   Data 56,0,0,0,0,0,51,0,49,0,0,0,0,0,0,0
+   Data 47,0,0,0,0,0,51,0,54,0,0,0,58,0,59,0
+   Data 58,0,0,0,56,0,0,0,53,0,0,0,49,0,0,0
+End Proc
+Procedure _NOTES[S]
+   ' D minor, C, B flat, A
+   B=S/16 : R=27 : T=3
+   If B=1 : R=25 : T=4 : End If
+   If B=2 : R=23 : T=4 : End If
+   If B=3 : R=22 : T=4 : End If
+   Q=S and 7
+   If Q=0 or Q=3 or Q=6 : Play %1,R,0 : End If
+   A=0
+   If Q=1 or Q=5 : A=T : End If
+   If Q=2 or Q=6 : A=7 : End If
+   If Q=3 or Q=7 : A=12 : End If
+   If Q=4 : A=16+T-4 : End If
+   Play %10,R+24+A,0
+   If NOTE(S)>0 : Play %100,NOTE(S)+12,0 : End If
+   If Q=0 : Wave 5 To %1000 : Play %1000,18,0 : End If
+   If Q=4 : Noise To %1000 : Play %1000,55,0 : End If
+   If(S and 1)=1 : Noise To %1000 : Play %1000,92,0 : End If
+End Proc

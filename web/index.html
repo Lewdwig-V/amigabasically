@@ -18,6 +18,12 @@
   #guru b { flex: 1; padding: .5rem; border: 6px solid; font-weight: normal; animation: guru 1.4s steps(1) infinite; }
   @keyframes guru { 50% { border-color: #000; } }
   @media (prefers-reduced-motion: reduce) { #guru b { animation: none; } }
+  /* Which half of a touch screen does what, shown for a moment. Touches go through it. */
+  #halves { position: absolute; inset: 0; display: flex; opacity: 0; pointer-events: none; }
+  #halves.shown { animation: halves 3.5s; }
+  #halves span { flex: 1; display: grid; place-content: center; background: #033b; color: #ff5; font: 32px/1 'AMOS editor', monospace; }
+  #halves span + span { border-left: 2px solid #ff5; }
+  @keyframes halves { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
   #status { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 1rem; font-size: 1.1rem; text-align: center; }
   .ready #status, .ready #progress { display: none; }
   /* Like the memory meters in AMOS's toolbar. */
@@ -73,6 +79,7 @@
   <iframe id="amiga" title="AMOS Professional running on an emulated Amiga" allow="autoplay; gamepad; fullscreen"></iframe>
   <button id="guru" hidden><b>Software Failure.&nbsp; Press left mouse button to continue.<br>Guru Meditation #414D4F53.50524F21</b></button>
   <textarea id="typing" aria-label="Type into AMOS" tabindex="-1" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+  <div id="halves" aria-hidden="true"><span>Move</span><span>Fire</span></div>
   <p id="status" role="status">Loading AMOS Professional…</p>
   <!-- One part for each of the two big downloads. The build puts their sizes here, because a host that compresses them hides them. -->
   <progress id="progress" max="2" value="0" data-state="2600000" data-emulator="11500000" aria-label="Loading"></progress>
@@ -99,6 +106,7 @@
   <button id="examples" disabled>Examples and games <span>(Ctrl+E)</span></button>
   <button id="run" disabled>Run <span>(F1)</span></button>
   <button id="keyboard" hidden>Keyboard</button>
+  <button id="menu" aria-pressed="false" hidden>Menu</button>
   <button id="joystick" aria-pressed="false" disabled>Joystick <span>(Ctrl+J)</span></button>
   <button id="faster" aria-pressed="false" disabled>Faster Amiga <span>(Ctrl+G)</span></button>
   <button id="list" aria-pressed="false" aria-controls="listing" disabled>Listing <span>(Ctrl+L)</span></button>
@@ -114,7 +122,7 @@
 <noscript>This page needs JavaScript.</noscript>
 <script type="module">
 import { checkProgram, hasFile, insertProgram, readProgram } from './state.js';
-import { findTables, listingText, readBytes, workbenchShows } from './listing.js';
+import { findTables, listingText, movePointer, onCommand, readBytes, workbenchShows } from './listing.js';
 const $ = id => document.getElementById(id);
 const status = $('status'), frame = $('amiga');
 // The Amiga's key for each character, with Shift (0x60) in front where it needs that. AMOS runs with the American layout.
@@ -201,6 +209,7 @@ try {
 
   let [start, amiga] = await Promise.all([firstState, emulator]);
   const version = amiga.emulatorVersion;
+  amiga.df0_poll_sound = false; // the empty floppy drive, which clicks every 2.6 seconds
   let lost = ''; // stays in the note until a program is open
   if (start.version && start.version !== version) { // a saved state only loads in the emulator that made it
     start = await newSession();
@@ -314,7 +323,12 @@ try {
   });
   // The page never sees a key come up once it has lost the focus, so AMOS would think it is still held,
   // also in the kept session: Ctrl+W closes the tab with Ctrl down.
+  let finger; // the one that is the mouse on a touch screen
   function releaseKeys() {
+    if (finger) finger.gone = true; // the joystick, for one, would not tell when it lifts
+    finger = undefined;
+    holdMenu(false);
+    mouseButton(1, false);
     for (let key = 0; key < 0x68; key++) amiga.Module._wasm_key(key, 0);
     for (const part of ['X', 'Y', 'FIRE']) amiga.emit_joystick_cmd(`2RELEASE_${part}`);
   }
@@ -364,6 +378,7 @@ try {
       titleBox.abort();
       const fast = isFast();
       forgetTyping();
+      holdMenu(false);
       restore(state); // AMOS as it was with Program.AMOS typed into its Load box
       setFast(fast);
       press(0x44); // Return
@@ -480,10 +495,20 @@ try {
     menu.onchange();
   };
   const touchHelp = () => joystick() ? 'Joystick: slide on the left half to move, touch the right half to fire.'
-    : 'Mouse: slide on the left half to move, touch the lower right to click, the upper right for the right button.';
+    : 'Tap to click. For a menu, touch Menu, then tap its title and a command.';
   if (touch) {
     amiga.left_handed = false; // the emulator starts with the halves swapped
     $('note').textContent = lost + touchHelp();
+    // Before the emulator's own touch pad, which would take the upper right, where AMOS has its buttons, for the right mouse button.
+    for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'])
+      amiga.document.addEventListener(type, touchMouse, { capture: true, passive: false });
+    $('menu').hidden = false;
+    $('menu').onclick = () => {
+      if (frame.inert) return;
+      closeTitleBox();
+      if (joystick()) useJoystick(false);
+      holdMenu(!menuHeld());
+    };
     // The emulator only knows touches that end; one that the system cancels would stay held.
     amiga.document.addEventListener('touchcancel', e => e.target.dispatchEvent(
       new amiga.TouchEvent('touchend', { bubbles: true, cancelable: true, changedTouches: [...e.changedTouches] })));
@@ -495,6 +520,63 @@ try {
     frame.focus();
   };
   $('run').disabled = false;
+  function closeTitleBox() {
+    if (titleBox.signal.aborted) return false;
+    titleBox.abort();
+    press(0x4C);
+    return true;
+  }
+
+  // On a touch screen a finger is the mouse. AMOS opens its menus while the right button is held, so "Menu" holds it
+  // until a command is chosen or "Menu" is touched again.
+  function mouseButton(button, down) { amiga.Module._wasm_mouse_button(1, button, down ? 1 : 0); }
+  function menuHeld() { return $('menu').getAttribute('aria-pressed') === 'true'; }
+  function holdMenu(on) {
+    mouseButton(3, on);
+    $('menu').setAttribute('aria-pressed', on);
+  }
+  function pointAt({ clientX, clientY }) {
+    const canvas = amiga.document.getElementById('canvas').getBoundingClientRect();
+    // The part of the picture that the emulator shows. These are not properties of its window.
+    const [left, top, width, height] = amiga.eval('[xOff, yOff, clipped_width, clipped_height]');
+    const x = (left + (clientX - canvas.left) / canvas.width * width) / 4 + 35; // 4 dots to a pixel, and the picture starts at 35
+    const y = top + (clientY - canvas.top) / canvas.height * height;
+    fromAmos((peek, tables) => movePointer(peek, amiga.Module._wasm_poke, tables, x, y));
+  }
+  let clicking = Promise.resolve(); // one click after the other, each long enough for AMOS to see
+  function touchMouse(e) {
+    if (joystick()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (frame.inert) return;
+    const at = machine, then = job => { clicking = clicking.then(() => at === machine && job()).catch(console.error); };
+    if (e.type === 'touchstart') {
+      if (document.activeElement !== field) frame.focus();
+      if (finger || closeTitleBox()) return;
+      const touched = finger = { id: e.changedTouches[0].identifier, at: e.changedTouches[0] };
+      then(async () => {
+        touched.pointed = true;
+        pointAt(touched.at);
+        await run(0.06, false); // AMOS has to be there before the button goes down
+        if (menuHeld() || touched.gone) return;
+        mouseButton(1, true);
+        await run(0.1, false);
+      });
+      return;
+    }
+    const touch = [...e.changedTouches].find(t => t.identifier === finger?.id);
+    if (!touch) return;
+    finger.at = touch;
+    if (e.type === 'touchmove') { if (finger.pointed) pointAt(touch); return; }
+    finger = undefined;
+    then(async () => {
+      mouseButton(1, false);
+      if (menuHeld()) await run(0.4, false); // AMOS draws the menu first
+      if (menuHeld() && !finger && fromAmos(onCommand)) holdMenu(false); // which chooses it
+      await run(0.06, false);
+    });
+  }
+
   let controller = 'none'; // or its number
   function useJoystick(on) {
     releaseKeys();
@@ -502,6 +584,7 @@ try {
     if (on) plugIn('port2', touch ? 'touch' : 'keys');
     else { plugIn('port2', controller); if (touch) plugIn('port1', 'mouse touchpad'); }
     $('joystick').setAttribute('aria-pressed', on);
+    $('halves').classList.toggle('shown', on && touch); // the note says the same to a screen reader
   }
   // A controller works as soon as one of its buttons is pressed; browsers hide it until then.
   // Asked for instead of waiting for the event, which not every browser sends to a frame.
@@ -578,7 +661,7 @@ try {
   $('keyboard').disabled = false;
   $('keyboard').onclick = () => {
     if (frame.inert) return;
-    if (!titleBox.signal.aborted) { titleBox.abort(); press(0x4C); } // it would swallow the first letter
+    closeTitleBox(); // it would swallow the first letter
     field.focus({ preventScroll: true });
     amiga.connect_audio_processor().catch(console.error);
   };
@@ -670,7 +753,7 @@ try {
   $('list').disabled = false;
   if (!touch && matchMedia('(min-width: 1200px)').matches) toggleListing(true); // room for both
   $('examples').onclick = () => {
-    amiga.document.exitPointerLock();
+    amiga.document.exitPointerLock?.(); // iPhones have none
     if (!$('library').open) $('library').showModal();
   };
   $('library').onclose = () => frame.focus();
@@ -687,18 +770,23 @@ try {
     for (const { title, programs } of groups) {
       const heading = document.createElement('h2'), list = document.createElement('ul');
       heading.textContent = title;
-      for (const { file, name, about } of programs) {
-        const item = document.createElement('li'), a = document.createElement('a');
-        const address = `library/${file.split('/').pop()}`;
-        a.textContent = name;
-        a.href = addressOf(address);
-        a.onclick = e => {
-          if (e.ctrlKey || e.metaKey || e.shiftKey) return; // a new tab
-          e.preventDefault();
-          $('library').close();
-          openLink(address);
+      for (const { file, name, about, compiled } of programs) {
+        const item = document.createElement('li'), address = `library/${file.split('/').pop()}`;
+        const link = (text, address) => {
+          const a = document.createElement('a');
+          a.textContent = text;
+          a.href = addressOf(address);
+          a.onclick = e => {
+            if (e.ctrlKey || e.metaKey || e.shiftKey) return; // a new tab
+            e.preventDefault();
+            $('library').close();
+            openLink(address);
+          };
+          return a;
         };
-        item.append(a, ` ${about}`);
+        // The compiled version is faster, but has no listing to read.
+        item.append(link(name, compiled ? address.replace(/\.AMOS$/, '_C.AMOS') : address), ` ${about}`);
+        if (compiled) item.append(' ', link('Source', address));
         list.append(item);
       }
       $('library').append(heading, list);

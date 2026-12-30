@@ -11,7 +11,8 @@ AMOS's WB button shows a Guru Meditation, because the AROS ROM has no Workbench.
 "Faster Amiga" (Ctrl+G) runs the processor at 28 MHz instead of 7. Big games get smoother, but some programs then run too fast.
 Many games need a joystick: Ctrl+J makes the arrow keys and Space one, and back. While it is on, those keys do not work in the editor.
 A game controller works as the joystick as soon as you press one of its buttons.
-On a phone or tablet the left half of the screen is the mouse or the joystick and the right half its buttons. "Keyboard" opens the device's own keyboard, with a row of keys that it lacks.
+On a phone or tablet, tap to click and slide to drag. "Menu" holds the right mouse button: tap a menu's title and then a command, or slide to it. "Menu" again lets go.
+With "Joystick" on, the left half of the screen is the stick and the right half fires. "Keyboard" opens the device's own keyboard, with a row of keys that it lacks.
 "Listing" (Ctrl+L) shows the program as text beside the screen, in the colours and font of AMOS's editor. You can scroll, select and copy it, but not edit it.
 
 ## Does AMOS Pro run on AROS? Yes, with a small patch (2026-12-29)
@@ -56,7 +57,8 @@ The page then restores the state and presses Return.
 - The address is relative to the page. Another site must allow other sites to read its files (CORS), as raw.githubusercontent.com does.
 - The page asks first if it would replace something you typed.
 - Reloading, or following the same link again, returns to your session. Choosing the program under "Examples and games" opens it afresh.
-- `web/library.json` lists the examples. `tools/build_site.js` copies them from the AMOS repository. Their pictures and music are already on the emulated disk.
+- `web/library.json` lists the examples. `tools/build_site.js` copies them from the AMOS repository, and our own from `web/demos`. The pictures and music of AMOS's examples are already on the emulated disk.
+- With `"compiled": true` there, the name opens the compiled file, which has `_C` in its name, and "Source" opens the program itself.
 
 ## How downloading works
 
@@ -67,6 +69,30 @@ Then it puts the machine back as it was before. This takes about 6 seconds.
 - The file is named after the one you opened, or `Program.AMOS`.
 - AMOS may write the banks in another order than the original file. Their contents stay the same.
 - While the screen holds the mouse, press Ctrl+D, or Esc first to free the mouse for the button.
+
+## How touch works
+
+A tap has to land where the finger is, but an Amiga mouse only reports movements. So the page writes the position into AMOS's own variables, next to the ones it reads for the listing, and then presses the button.
+A program that reads the mouse hardware itself does not see that.
+While "Menu" holds the right button, the page asks AMOS's memory whether the entry under the finger is a command. If it is, lifting the finger lets go of the button, which chooses it.
+
+## Our own examples
+
+`web/demos` has three small intros in the style of the old cracktros, with crews, logos and tunes made up for this. The `.txt` files are the sources. To make the `.AMOS` files from them:
+
+    node tools/tokenise.js dist web/demos/Wait_Vbl.txt web/demos/Wait_Vbl.AMOS
+
+AMOS's own compiler makes the `_C` files. It is a command-line program, and `vamos` from amitools runs it outside an Amiga:
+
+    pip install amitools greenlet machine68k
+    vamos -C 68020 -m 8192 -V AMOSPro:<amos-repo>/AMOS -V demos:web/demos -V ram:/tmp -- \
+      AMOSPro:APSystem/APCmp FROM demos:Wait_Vbl.AMOS TO demos:Wait_Vbl_C.AMOS TYPE=3 NOERR LONG NODEF NOWB \
+      LIBS=AMOSPro:APSystem/ CONFIG=AMOSPro:AMOSPro_Compiler_Config TEMP=ram:
+
+- `TYPE=3` makes a program that still loads and runs in AMOS, but its listing is one locked procedure.
+- Interpreted, the intros are choppy, so the list opens the compiled ones.
+- Compiling makes calculations faster, not drawing. AROS draws slanted lines without the blitter, about 65 ms for a long one, so `Wait_Vbl` keeps its pictures.
+- All the examples from the AMOS repository compile too, but nobody has checked how those run.
 
 ## How the listing works
 
@@ -104,6 +130,7 @@ The build stops if the ROM is not the AROS version that `web/licences` describes
     python tools/build_disk.py <amos-repo>/AMOS <aros-iso> amos.hdf
     node tools/build_site.js <vAmigaWeb.github.io> <amos-repo>/AMOS <aros-iso> amos.hdf <licences> dist
     node tools/smoke.js dist out <amos-repo>/AMOS/Productivity1/Quatro.AMOS
+    node tools/mouse.js dist out
 
 `dist` is a plain static site. GitHub Pages serves the live one from the `gh-pages` branch, which holds the contents of `dist` and an empty `.nojekyll`.
 To look at it: `python -m http.server -d dist`, then open http://localhost:8000.
