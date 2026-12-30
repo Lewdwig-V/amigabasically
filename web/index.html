@@ -535,12 +535,13 @@ try {
   };
   $('faster').disabled = false;
 
+  // What the Amiga can type of a text. Phones like to replace quotes and dashes.
+  const typeable = text => [...text.replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/…/g, '...').replace(/\u00A0/g, ' ')]
+    .filter(c => KEYS[c]).join('');
   function sendText(text) {
     if (frame.inert) return;
     typed = true;
-    // Phones like to replace quotes and dashes.
-    for (const c of text.replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/…/g, '...').replace(/\u00A0/g, ' '))
-      if (KEYS[c]) sendKeys(KEYS[c]);
+    for (const c of typeable(text)) sendKeys(KEYS[c]);
   }
   const field = $('typing'), EMPTY = 'x'; // something to delete, or some keyboards do not report Backspace
   let before = field.value = EMPTY;
@@ -558,10 +559,11 @@ try {
   // Android's keyboards compose whole words in the field, so what changed there is typed again.
   const empty = () => { before = field.value = EMPTY; };
   field.addEventListener('input', e => {
+    const now = typeable(field.value);
     let same = 0;
-    while (same < before.length && before[same] === field.value[same]) same++;
-    sendText('\b'.repeat(before.length - same) + field.value.slice(same));
-    before = field.value;
+    while (same < before.length && before[same] === now[same]) same++;
+    sendText('\b'.repeat(before.length - same) + now.slice(same));
+    before = now;
     if (!e.isComposing) empty();
   });
   field.addEventListener('compositionend', empty);
