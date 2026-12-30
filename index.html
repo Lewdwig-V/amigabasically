@@ -38,7 +38,9 @@
   footer p { margin: 0; }
   [aria-pressed=true] { background: #ff5; color: #000; }
   #note { color: #ff5; }
-  #note:empty, #kept:empty { display: none; }
+  #note:empty { display: none; }
+  /* Room for the line that comes after the first change, or the picture would move under the finger. */
+  #kept:empty::before { content: 'Your session is kept in this browser.'; visibility: hidden; }
   a { color: #ff5; }
   /* The colours and the font of AMOS's own editor. AMOS's picture is 1.296 times as wide as high, so on a wide window the listing gets the rest. */
   #listing { flex: 0 1 max(min(42rem, 40%), 100cqw - 130cqh); box-sizing: border-box; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: solid #000; border-width: 0 2px; background: #006b6b; color: #dfdfdf; font: 16px/16px 'AMOS editor', monospace; }
