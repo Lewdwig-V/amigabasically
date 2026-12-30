@@ -16,6 +16,9 @@ export const OPERATORS = { // Dtk_Operateurs
 // In the editor's window: whether its current line was edited and not stored yet (Edt_LEdited). In the program: whether it was changed since
 // it was opened or saved (Prg_Change).
 const EDITED = 74, CHANGED = 31;
+// Also in the window: the text of the lines on the screen (Edt_BufE), the first of them, and the cursor (Edt_YPos, Edt_XCu, Edt_YCu).
+// A line there is its length in a word, up to 250 characters, and in its last byte whether it is closed to changes.
+const LINES = 8, TOP = 60, CURSOR_X = 62, CURSOR_Y = 64, LINE_SIZE = 256, LONGEST = 250;
 // Bytes that follow a token (TInst). The others have none.
 export const EXTRA = { 0x23C: 2, 0x250: 2, 0x268: 2, 0x27E: 2, 0x2BE: 2, 0x2D0: 2, 0x25A4: 2, 0x404: 2, 0x290: 4, 0x29E: 4, 0x316: 4, 0x376: 8,
   0x2A40: 6, 0x2A4A: 6, 0x2A54: 6, 0x2A64: 6 };
@@ -58,6 +61,32 @@ export function isChanged(peek, tables) {
   if (tables === undefined || !listingAt(memory, tables)) return;
   const window = memory.long(tables + TO_WINDOW);
   return memory.word(window + EDITED) !== 0 || memory.byte(memory.long(window + 4) + CHANGED) !== 0;
+}
+
+// The line that the cursor is in and the place in it, or undefined if AMOS is not at `tables` any more.
+function lineAt(memory, tables) {
+  if (tables === undefined || !listingAt(memory, tables)) return;
+  const window = memory.long(tables + TO_WINDOW), row = memory.word(window + CURSOR_Y);
+  const at = memory.long(window + LINES) + row * LINE_SIZE;
+  if (!inside(at)) return;
+  const length = memory.word(at);
+  return { window, at, length, line: memory.word(window + TOP) + row, x: Math.min(memory.word(window + CURSOR_X), length) };
+}
+export const cursor = (peek, tables) => lineAt(reader(peek), tables);
+
+// Puts text at the cursor in the line that AMOS is editing, as it does itself (R_InsChar). True if it fits.
+export function insertInLine(peek, poke, tables, text) {
+  const memory = reader(peek), found = lineAt(memory, tables);
+  if (!found) return;
+  const { window, at, length, x } = found, start = at + 2;
+  if (length + text.length > LONGEST || memory.byte(at + LINE_SIZE - 1)) return false;
+  for (let i = length - 1; i >= x; i--) poke(start + i + text.length, memory.byte(start + i));
+  [...text].forEach((c, i) => poke(start + x + i, c.charCodeAt(0)));
+  for (const [to, value] of [[at, length + text.length], [window + CURSOR_X, x + text.length], [window + EDITED, 1]]) {
+    poke(to, value >> 8);
+    poke(to + 1, value & 255);
+  }
+  return true;
 }
 
 // Whether a program is running (Edt_Runned), or undefined if AMOS is not at `tables` any more.

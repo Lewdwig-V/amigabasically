@@ -133,7 +133,7 @@
 <noscript>This page needs JavaScript.</noscript>
 <script type="module">
 import { checkProgram, hasFile, insertProgram, readProgram } from './state.js';
-import { findTables, isChanged, isRunning, listingText, movePointer, onCommand, readBytes, workbenchShows } from './listing.js';
+import { cursor, findTables, insertInLine, isChanged, isRunning, listingText, movePointer, onCommand, readBytes, workbenchShows } from './listing.js';
 const $ = id => document.getElementById(id);
 const status = $('status'), frame = $('amiga');
 // The Amiga's key for each character, with Shift (0x60) in front where it needs that. AMOS runs with the American layout.
@@ -419,9 +419,9 @@ try {
   }
   const forgetTyping = () => { machine++; unsent.length = 0; }; // it was meant for the program that goes away
   // Typed text, which is kept with the session until the Amiga has it.
-  function sendKeys(keys, fast) {
+  function sendKeys(keys) {
     unsent.push(keys);
-    send(() => tap(keys, () => unsent.shift(), fast));
+    send(() => tap(keys, () => unsent.shift()));
   }
   if (start.version) {
     releaseKeys(); // the session may have been kept in the middle of a key
@@ -732,11 +732,44 @@ try {
   // What the Amiga can type of a text. Phones like to replace quotes and dashes.
   const typeable = text => [...text.replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/…/g, '...').replace(/\u00A0/g, ' ')]
     .filter(c => KEYS[c]).join('');
-  function sendText(text, fast) {
+  function sendText(text) {
     if (frame.inert) return;
-    for (const c of typeable(text)) sendKeys(KEYS[c], fast);
+    for (const c of typeable(text)) sendKeys(KEYS[c]);
   }
-  // Pasted text is typed in. Until that is done other keys wait outside, or they would end up in the middle of it.
+  // Typing all of a pasted program would take minutes. So only the first and the last key of a line are pressed, and the rest is put into
+  // the line in AMOS's memory. Once the cursor has moved for the first key, AMOS is done with everything before it.
+  // It then draws the line, with a zero at its end for that moment, which must not get into the new text.
+  function pasteText(text) {
+    let spot; // where the cursor must be, unless AMOS is not in its editor. Then every key is pressed.
+    send(() => { spot = fromAmos(cursor); });
+    for (const [all, first, rest, last] of typeable(text).matchAll(/(.)(.+)(\n|.$)|[^]/g)) {
+      unsent.push(...[...all].map(c => KEYS[c]));
+      send(async () => {
+        const at = machine;
+        const press = async keys => { for (const c of keys) if (at === machine) await tap(KEYS[c], () => unsent.shift(), true); };
+        await press(first ?? all);
+        if (rest) {
+          if (at === machine && spot && !cursorComes(spot.line, spot.x + 1)) spot = undefined;
+          if (at === machine && spot && fromAmos((peek, tables) => insertInLine(peek, amiga.Module._wasm_poke, tables, rest))) unsent.splice(0, rest.length);
+          else await press(rest);
+          await press(last);
+        }
+        if (spot) spot = all.endsWith('\n') ? { line: spot.line + 1, x: 0 } : { line: spot.line, x: spot.x + all.length };
+      });
+    }
+  }
+  const DRAWING = 6; // frames. One was enough for a line as wide as the screen.
+  function cursorComes(line, x) {
+    for (let frames = 0; frames < 100; frames++) {
+      const now = fromAmos(cursor);
+      if (now?.line === line && now.x === x) {
+        for (let i = 0; i < DRAWING; i++) amiga.Module._wasm_execute_one_frame();
+        return true;
+      }
+      amiga.Module._wasm_execute_one_frame();
+    }
+  }
+  // Until a paste is done, other keys wait outside, or they would end up in the middle of it.
   let pasting = false;
   function paste(e) {
     if (e.target === field || $('library').open) return; // the field sends its text itself
@@ -749,7 +782,7 @@ try {
     pasting = true;
     $('note').textContent = 'Typing what you pasted. Esc stops.';
     if (closeTitleBox()) send(() => run(0.5, false));
-    sendText(text, true);
+    pasteText(text);
     sending = sending.then(() => {
       pasting = false;
       if (at === machine) $('note').textContent = '';

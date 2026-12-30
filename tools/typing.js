@@ -83,12 +83,29 @@ const ON_PHONE = {
 };
 
 const PASTED = 'Rem "Pasted"\nFor I=1 To 10\n   If I>5\n      Print "Big",I;" of ";10\n   End If\nNext I\n'
-  + Array.from({ length: 24 }, (_, i) => `Print "Line ${i} (of 24)"+Str$(${i}*2)\n`).join('');
+  + Array.from({ length: 24 }, (_, i) => `Print "Line ${i} (of 24)"+Str$(${i}*2)\n`).join('')
+  // Long ones, which take AMOS a while to draw.
+  + Array.from({ length: 60 }, (_, i) => `${i % 5 < 4 ? `If A${i}>${i} and B$="long line number ${i}" Then Print "This is a rather long line, ";"with some text in it";Str$(${i}*2+1);" and more" : A${i}=A${i}+1` : ''}\n`).join('');
 const ON_DESKTOP = {
   async 'pasting a program'(page) {
     await press(page, 'ArrowUp');
     await page.waitForTimeout(500);
     await page.evaluate(text => navigator.clipboard.writeText(text), PASTED.replaceAll('\n', '\r\n'));
+    // Text that is written while AMOS draws the line gets cut off, but only now and then. So look at how long the cursor has stood still.
+    const amiga = page.frame({ url: /emulator/ });
+    await amiga.evaluate(async () => {
+      const { cursor, findTables } = await import('../listing.js');
+      const { _wasm_peek: peek, _wasm_poke: poke, _wasm_execute_one_frame: frame } = Module, tables = findTables(peek);
+      let last, still = 0;
+      window.shortest = Infinity;
+      Module._wasm_execute_one_frame = () => {
+        frame();
+        const { line, x } = cursor(peek, tables), now = `${line},${x}`;
+        still = now === last ? still + 1 : 0;
+        last = now;
+      };
+      Module._wasm_poke = (...to) => { shortest = Math.min(shortest, still); poke(...to); };
+    });
     const start = Date.now();
     await press(page, 'Control+v');
     await page.keyboard.press('x'); // waits outside
@@ -97,6 +114,8 @@ const ON_DESKTOP = {
     await page.keyboard.up('Control');
     await page.waitForFunction(() => document.getElementById('note').textContent === '', null, { timeout: 40000 });
     console.log(`  ${PASTED.length} characters pasted in ${((Date.now() - start) / 1000).toFixed(1)} s`);
+    const still = await amiga.evaluate(() => shortest);
+    assert(still >= 4 && still < Infinity, `text must be written, and not while AMOS draws: ${still} frames after the cursor moved`);
     await type(page, 'Rem GOES ON\n'); // the Amiga must not stand still now
     await page.waitForTimeout(1500);
     assert((await page.textContent('#text')).includes('Rem GOES ON'), 'AMOS must go on at once after a paste');
