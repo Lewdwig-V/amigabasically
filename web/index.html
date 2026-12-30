@@ -413,10 +413,11 @@ try {
   }
   async function tap(keys, pressed) {
     const at = machine;
-    for (const key of keys) {
+    for (let n = 1; n <= keys.length; n++) {
       if (at !== machine) return; // another program was opened
-      amiga.Module._wasm_key(key, 1);
-      if (key === keys.at(-1)) pressed?.();
+      // The earlier ones too, because leaving the page lets go of Shift. Pressing a held key does nothing.
+      for (const key of keys.slice(0, n)) amiga.Module._wasm_key(key, 1);
+      if (n === keys.length) pressed?.();
       await run(0.04, false);
     }
     if (at !== machine) return;
