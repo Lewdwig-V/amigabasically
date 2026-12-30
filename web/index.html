@@ -332,8 +332,10 @@ try {
   // also in the kept session: Ctrl+W closes the tab with Ctrl down.
   let finger; // the one that is the mouse on a touch screen
   const held = new Map(), typing = new Set(), shifts = new Set(); // the Amiga's key for each one held on the keyboard; those that type a character; the Shift keys
+  let lent = false; // whether the page holds Shift for a character that needs it only on the Amiga
   function releaseKeys() {
     for (const keys of [held, typing, shifts]) keys.clear();
+    lent = false;
     if (finger) finger.gone = true; // the joystick, for one, would not tell when it lifts
     finger = undefined;
     holdMenu(false);
@@ -391,6 +393,7 @@ try {
     if (!held.has(e.code)) return !forJoystick(e);
     amigaKey(held.get(e.code), false);
     held.delete(e.code);
+    if (e.key === 'Shift' && lent) amigaKey(0x60, true); // still needed
     if (typing.delete(e.code) && !typing.size) setShift(shifts.size > 0);
     return true;
   }
@@ -399,6 +402,7 @@ try {
     const right = shifts.has('ShiftRight');
     amigaKey(0x60, on && (!right || shifts.size > 1));
     amigaKey(0x61, on && right);
+    lent = on && !shifts.size;
   }
   for (const [type, ours] of [['keydown', keyDown], ['keyup', keyUp]]) {
     const theirs = amiga[type];
