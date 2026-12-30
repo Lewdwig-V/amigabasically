@@ -143,7 +143,7 @@
 <noscript>This page needs JavaScript.</noscript>
 <script type="module">
 import { checkProgram, hasFile, insertProgram, readProgram } from './state.js';
-import { cursor, findTables, insertInLine, isChanged, isRunning, listingText, movePointer, onCommand, readBytes, workbenchShows } from './listing.js';
+import { cursor, editorFlag, findTables, insertInLine, isChanged, isRunning, listingText, movePointer, onCommand, readBytes, workbenchShows } from './listing.js';
 const $ = id => document.getElementById(id);
 const status = $('status'), frame = $('amiga');
 // The Amiga's key for each character, with Shift (0x60) in front where it needs that. AMOS runs with the American layout.
@@ -545,12 +545,29 @@ try {
     for (const key of [...keys].reverse()) { amiga.Module._wasm_key(key, 0); await wait(); }
   }
 
+  // Sets a flag that AMOS's editor clears at once, unless it is waiting for an answer.
+  function boxOpen() {
+    const flag = fromAmos(editorFlag), { _wasm_poke: poke, _wasm_execute_one_frame: frame } = amiga.Module;
+    if (flag === undefined) return false;
+    poke(flag, 1);
+    for (let i = 0; i < 50 && peek(flag); i++) frame();
+    const open = peek(flag) !== 0;
+    if (open) poke(flag, 0);
+    amiga.wasm_configure('OPT_AMIGA_SPEED_BOOST', '100'); // or the Amiga stands still for as long, see tap
+    return open;
+  }
   // AMOS writes the file itself, with its own Save As, on a machine that is put back afterwards as it was.
   async function downloadProgram() {
     for (let last; last !== sending;) await (last = sending); // what was typed belongs in the file
     if (busy) return;
-    if (!changes && !start.version) { $('note').textContent = 'There is no program to download yet.'; return; }
-    if (fromAmos(isRunning)) { $('note').textContent = `A program is running. Stop it first${touch ? '' : ' with Ctrl+C'}, and go back to the editor.`; return; }
+    const problem = !changes && !start.version ? 'There is no program to download yet.'
+      : fromAmos(isRunning) ? `A program is running. Stop it first${touch ? '' : ' with Ctrl+C'}, and go back to the editor.`
+      : boxOpen() && 'An AMOS box is open. Close it and try again.';
+    if (problem) {
+      $('note').textContent = problem;
+      frame.focus(); // or Return, which closes many boxes, would press the button again
+      return;
+    }
     releaseKeys();
     keep();
     const before = snapshot();
@@ -749,12 +766,14 @@ try {
   // Typing all of a pasted program would take minutes. So only the first and the last key of a line are pressed, and the rest is put into
   // the line in AMOS's memory. Once the cursor has moved for the first key, AMOS is done with everything before it.
   // It then draws the line, with a zero at its end for that moment, which must not get into the new text.
+  // AMOS's Undo only knows keys. It takes back the other lines as a whole, but the first one needs all of its keys.
   function pasteText(text) {
     let spot; // where the cursor must be, unless AMOS is not in its editor. Then every key is pressed.
     send(() => { spot = fromAmos(cursor); });
     // AMOS's Tab indents the whole line, wherever the cursor is, and a Backspace would delete what was there before.
     text = typeable(text.replace(/\t/g, '   ').replace(/[\b]/g, ''));
-    for (const [all, first, rest, last] of text.matchAll(/(.)(.+)(\n|.$)|[^]/g)) {
+    for (const match of text.matchAll(/(.)(.+)(\n|.$)|[^]/g)) {
+      const [all, first, rest, last] = match;
       for (const c of all) unsent.push(KEYS[c]); // all in one call is too much for a huge line
       send(async () => {
         const at = machine;
@@ -762,7 +781,7 @@ try {
         await press(first ?? all);
         if (rest) {
           if (at === machine && spot && !cursorComes(spot.line, spot.x + 1)) spot = undefined;
-          if (at === machine && spot && fromAmos((peek, tables) => insertInLine(peek, amiga.Module._wasm_poke, tables, rest))) unsent.splice(0, rest.length);
+          if (at === machine && match.index > 0 && spot && fromAmos((peek, tables) => insertInLine(peek, amiga.Module._wasm_poke, tables, rest))) unsent.splice(0, rest.length);
           else await press(rest);
           await press(last);
         }

@@ -1,6 +1,7 @@
 // Type in the built site, on a phone's keyboard and on a desktop, and get in the way while the text is still on its way to the Amiga.
 // usage: node tools/typing.js DIST
 const assert = require('assert');
+const fs = require('fs');
 const { open, type } = require('./driver');
 const [dist] = process.argv.slice(2);
 
@@ -135,6 +136,39 @@ const ON_DESKTOP = {
     await page.waitForTimeout(500);
     await type(page, '\nRem FREE\n');
     await page.waitForFunction(() => document.getElementById('text').textContent.includes('Rem FREE'), null, { timeout: 10000 });
+  },
+  async 'taking a paste back'(page) {
+    await press(page, 'ArrowUp');
+    await page.waitForTimeout(500);
+    const lines = 'Print "One"\nPrint "Two"\nPrint "Three"';
+    await page.evaluate(text => { // the other test has the clipboard
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text', text);
+      document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+    }, lines + '\n');
+    await listed(page, lines);
+    const times = async (count, keys) => { for (let i = 0; i < count; i++) { await press(page, keys); await page.waitForTimeout(100); } };
+    await times(20, 'Control+u'); // Undo, more often than there is something to take back
+    await times(20, 'Control+Shift+u'); // Redo
+    await page.waitForTimeout(1000);
+    await listed(page, lines);
+    await times(20, 'Control+u');
+    await press(page, 'Enter'); // AMOS stores a line when the cursor leaves it
+    await page.waitForTimeout(1500);
+    assert.equal((await page.textContent('#text')).trim(), '', 'Undo must take all of a paste back');
+  },
+  async 'downloading while a box is open'(page) {
+    await press(page, 'ArrowUp');
+    await page.waitForTimeout(500);
+    await type(page, 'Print "Kept"\n');
+    await press(page, 'F1'); // the program ends with a box
+    await page.waitForTimeout(4000);
+    await page.click('#download');
+    await page.waitForFunction(() => document.getElementById('note').textContent.startsWith('An AMOS box is open'), null, { timeout: 2000 });
+    await press(page, 'Enter');
+    await page.waitForTimeout(1500);
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 40000 }), page.click('#download')]);
+    assert(fs.readFileSync(await file.path()).includes('Kept'), 'the download is not the program');
   },
   async 'typing beside AMOS'(page) {
     await press(page, 'ArrowUp');

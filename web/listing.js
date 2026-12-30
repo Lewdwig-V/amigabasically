@@ -95,6 +95,11 @@ export function isRunning(peek, tables) {
   if (tables !== undefined && listingAt(memory, tables)) return memory.long(tables + TO_WINDOW + 4) !== 0;
 }
 
+// The address of a flag that AMOS's editor clears each time round its loop (Ed_FUndo, 45 bytes after Edt_Current), so not while a box is open.
+export function editorFlag(peek, tables) {
+  if (tables !== undefined && listingAt(reader(peek), tables)) return tables + TO_WINDOW + 45;
+}
+
 // Whether AMOS has gone to the back and shows the Workbench, or undefined if AMOS is not at `tables` any more.
 export function workbenchShows(peek, tables) {
   const memory = reader(peek);

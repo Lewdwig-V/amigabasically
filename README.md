@@ -66,7 +66,7 @@ The page then restores the state and presses Return.
 The page presses the keys for AMOS's own Save As, with the Amiga running as fast as it can, and `web/state.js` reads the new file off the disk inside the saved state.
 Then it puts the machine back as it was before. This takes about 6 seconds.
 
-- It only works in the editor. If a program is running or a box is open, the page says so and nothing changes.
+- It only works in the editor. If a program is running or a box is open, the page says so at once and nothing changes. It knows from two flags in AMOS's memory.
 - The file is named after the one you opened, or `Program.AMOS`.
 - AMOS may write the banks in another order than the original file. Their contents stay the same.
 - While the screen holds the mouse, press Ctrl+D, or Esc first to free the mouse for the button.
@@ -78,7 +78,7 @@ Characters that an American Amiga keyboard lacks, such as £ and ä, do nothing.
 
 ## How pasting works
 
-Ctrl+V puts the text into the editor, about a thousand characters a second, and AMOS formats it as if you had typed it. Esc stops that. For each line the page presses only the first and the last key and writes the rest into the line that AMOS is editing, in the Amiga's memory. Where AMOS is not in its editor, such as in a file box, it presses every key, about 40 a second. AMOS's Undo takes a paste back, except for the rest of its first line.
+Ctrl+V puts the text into the editor, about a thousand characters a second, and AMOS formats it as if you had typed it. Esc stops that. For each line the page presses only the first and the last key and writes the rest into the line that AMOS is editing, in the Amiga's memory. Where AMOS is not in its editor, such as in a file box, it presses every key, about 40 a second. All keys of the first line are pressed too, because AMOS's Undo could not take that line back otherwise.
 Characters that an American Amiga keyboard lacks are left out.
 
 ## How touch works
