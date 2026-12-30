@@ -7,7 +7,7 @@ AMOS Professional in a browser tab. `README.md` explains how each part works and
 - `web/index.html`: the whole interface. The emulator runs in a frame inside it.
 - `web/state.js`: puts files on the disk inside a saved machine state, and takes them off.
 - `web/listing.js`: reads AMOS's memory: the program, the names of its commands, the menus and the mouse.
-- `web/library.json`, `web/demos`: the examples, and the sources of our own.
+- `web/library.json`, `web/demos`, `web/compiled`: the examples, the sources of our own, and the compiled version of every one.
 - `tools/build_disk.py`: makes the hard disk and patches AMOS. `tools/build_site.js`: makes `dist` and patches the emulator.
 - `tools/smoke.js`, `mouse.js` and `typing.js`: the tests. They drive the built site in Chrome through `driver.js`.
 

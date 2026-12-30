@@ -59,7 +59,7 @@ The page then restores the state and presses Return.
 - Reloading, or following the same link again, returns to your session. Choosing the program under "Examples and games" opens it afresh.
 - `web/library.json` lists the examples. `tools/build_site.js` copies them from the AMOS repository, and our own from `web/demos`. The pictures and music of AMOS's examples are already on the emulated disk.
 - With `"joystick": true` there, "Play" turns the joystick on.
-- With `"compiled": true` there, the name opens the compiled file, which has `_C` in its name, and "Source" opens the program itself.
+- "Play" and the name open the compiled file from `web/compiled`, which has `_C` in its name. "Source" opens the program itself.
 
 ## How downloading works
 
@@ -93,17 +93,19 @@ While "Menu" holds the right button, the page asks AMOS's memory whether the ent
 
     node tools/tokenise.js dist web/demos/Wait_Vbl.txt web/demos/Wait_Vbl.AMOS
 
-AMOS's own compiler makes the `_C` files. It is a command-line program, and `vamos` from amitools runs it outside an Amiga:
+## Compiled examples
+
+Every example has a compiled version in `web/compiled`, and a new one needs its own too. AMOS's compiler makes them. It is a command-line program, and `vamos` from amitools runs it outside an Amiga. It looks for `AMOSPro_Interpreter_Config` in `S:`, so copy that file from `<amos-repo>/AMOS` to `<system>/s` first, where `<system>` is an empty folder:
 
     pip install amitools greenlet machine68k
-    vamos -C 68020 -m 8192 -V AMOSPro:<amos-repo>/AMOS -V demos:web/demos -V ram:/tmp -- \
-      AMOSPro:APSystem/APCmp FROM demos:Wait_Vbl.AMOS TO demos:Wait_Vbl_C.AMOS TYPE=3 NOERR LONG NODEF NOWB \
+    vamos -C 68020 -m 8192 -V AMOSPro:<amos-repo>/AMOS -V system:<system> -V demos:web/demos -V compiled:web/compiled -V ram:/tmp -- \
+      AMOSPro:APSystem/APCmp FROM demos:Wait_Vbl.AMOS TO compiled:Wait_Vbl_C.AMOS TYPE=3 NOERR LONG NODEF NOWB \
       LIBS=AMOSPro:APSystem/ CONFIG=AMOSPro:AMOSPro_Compiler_Config TEMP=ram:
 
 - `TYPE=3` makes a program that still loads and runs in AMOS, but its listing is one locked procedure.
-- Interpreted, the intros are choppy, so the list opens the compiled ones.
+- Interpreted, the intros are choppy. The others start a little sooner when compiled, and Dithell's Wonderland answers the joystick faster.
 - Compiling makes calculations faster, not drawing. AROS draws slanted lines without the blitter, about 65 ms for a long one, so `Wait_Vbl` keeps its pictures.
-- All the examples from the AMOS repository compile too, but nobody has checked how those run.
+- All of them were started from source and compiled. They look the same and stop with Ctrl+C, and the four large games were played a little.
 
 ## How the listing works
 

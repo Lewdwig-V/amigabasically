@@ -222,6 +222,7 @@ const ON_DESKTOP = {
     await page.waitForTimeout(1500);
     assert(!await running(), 'Ctrl+C must stop it');
     await play('Quatro');
+    assert.match(await page.title(), /^Quatro_C/, 'Play must start the compiled version');
     assert.equal(await joystick(), 'false');
     const amiga = page.frame({ url: /emulator/ });
     await amiga.evaluate(() => {

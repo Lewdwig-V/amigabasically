@@ -976,7 +976,7 @@ try {
     for (const { title, programs } of groups) {
       const heading = document.createElement('h2'), list = document.createElement('ul');
       heading.textContent = title;
-      for (const { file, name, about, compiled, joystick } of programs) {
+      for (const { file, name, about, joystick } of programs) {
         const item = document.createElement('li'), address = `library/${file.split('/').pop()}`;
         const link = (text, address) => {
           const a = document.createElement('a');
@@ -991,13 +991,12 @@ try {
           return a;
         };
         // The compiled version is faster, but has no listing to read.
-        const fastest = compiled ? address.replace(/\.AMOS$/, '_C.AMOS') : address;
+        const compiled = address.replace(/\.AMOS$/, '_C.AMOS');
         const button = document.createElement('button'), text = document.createElement('span');
         button.textContent = 'Play';
         button.setAttribute('aria-label', `Play ${name}`);
-        button.onclick = () => { $('library').close(); openLink(fastest, { play: true, needsJoystick: joystick }); };
-        text.append(link(name, fastest), ` ${about}`);
-        if (compiled) text.append(' ', link('Source', address));
+        button.onclick = () => { $('library').close(); openLink(compiled, { play: true, needsJoystick: joystick }); };
+        text.append(link(name, compiled), ` ${about} `, link('Source', address));
         item.append(button, text);
         list.append(item);
       }
