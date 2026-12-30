@@ -73,7 +73,7 @@ The names of the instructions come from AMOS's own tables in that memory, extens
 - Opening it with Ctrl+L puts the keyboard there, to scroll and copy. Ctrl+L again closes it and returns to AMOS.
 - Folded procedures are shown in full. Of locked ones only the first line is shown, as in AMOS.
 - The text is the same as AMOS's own "Save Ascii" for all 196 bundled programs, except that a note marks the two locked procedures. The last digit of a decimal number can differ in rare cases.
-- `web/amos.woff2` is the font AMOS draws with, AROS's Topaz. `tools/build_font.py` made it from AMOS's memory.
+- `web/amos.woff2` is the font AMOS draws with, AROS's Topaz. `tools/build_font.py` makes it from AROS's source.
 
 ## How the session is kept
 
@@ -89,9 +89,10 @@ One second after the last key or click, at least every ten seconds while you kee
 
 Get the [AMOS repository](https://github.com/AOZ-Studio/AMOS-Professional-Official), a checkout of
 [vAmigaWeb.github.io](https://github.com/vAmigaWeb/vAmigaWeb.github.io), and an extracted
-[AROS amiga-m68k boot ISO](https://sourceforge.net/projects/aros/files/nightly2/).
-Put the three licence texts in one folder as `AMOS.txt`, `vAmigaWeb.txt` and `AROS.txt`
-(from the AMOS repository, the [vAmigaWeb source](https://github.com/vAmigaWeb/vAmigaWeb) and the AROS download). Then:
+[AROS amiga-m68k boot ISO](https://sourceforge.net/projects/aros/files/nightly2/), the nightly of 2026-12-29 (commit aea7220ba4).
+Put the two licence texts in one folder as `AMOS.txt` and `vAmigaWeb.txt`
+(from the AMOS repository and the [vAmigaWeb source](https://github.com/vAmigaWeb/vAmigaWeb)).
+The build stops if the ROM is not the AROS version that `web/licences` describes: check the licences of the new version, then update that folder. Then:
 
     pip install amitools
     npm i --no-save playwright-core
@@ -103,4 +104,10 @@ Put the three licence texts in one folder as `AMOS.txt`, `vAmigaWeb.txt` and `AR
 
 ## Licence
 
-AGPL version 3, see `LICENSE`. AMOS Professional (MIT), vAmigaWeb (GPL version 3) and AROS (APL 1.1) keep their own licences.
+The code in this repository is under the AGPL version 3, see `LICENSE`. These keep their own licences:
+
+- AMOS Professional: MIT. vAmigaWeb: GPL version 3.
+- AROS: mostly the AROS Public License 1.1. `web/amos.woff2` and `web/licences/AROS-default_font.c` are under it too.
+- **`state.bin` and `load.bin` in the built site may not be used commercially**, so neither may the site with them in it. The AROS ROM inside them contains a CD-ROM file system that may only be distributed for non-commercial purposes.
+
+`web/licences` has the details, the notices, and the source that must come with the site.
