@@ -21,6 +21,7 @@ const [dist, out, program] = process.argv.slice(2);
     const start = Date.now();
     await page.goto(base);
     await page.waitForSelector('body.ready');
+    await page.waitForFunction(() => document.getElementById('progress').value === 2, null, { timeout: 5000 });
     console.log('ready after', Date.now() - start, 'ms');
     await page.waitForTimeout(500);
     await shot('1-open');

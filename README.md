@@ -1,5 +1,7 @@
 # amigabasically
 
+**Try it: https://lewdwig-v.github.io/amigabasically/**
+
 AMOS Professional in a browser tab, on vAmigaWeb and the AROS ROM. The page opens straight into the editor from a saved machine state.
 Drop a `.AMOS` file on it, or press "Open a program", and it loads into the editor.
 "Download program" saves what is in the editor as a `.AMOS` file.
@@ -100,7 +102,8 @@ The build stops if the ROM is not the AROS version that `web/licences` describes
     node tools/build_site.js <vAmigaWeb.github.io> <amos-repo>/AMOS <aros-iso> amos.hdf <licences> dist
     node tools/smoke.js dist out <amos-repo>/AMOS/Productivity1/Quatro.AMOS
 
-`dist` is a plain static site. To look at it: `python -m http.server -d dist`, then open http://localhost:8000.
+`dist` is a plain static site. GitHub Pages serves the live one from the `gh-pages` branch, which holds the contents of `dist` and an empty `.nojekyll`.
+To look at it: `python -m http.server -d dist`, then open http://localhost:8000.
 
 ## Licence
 
