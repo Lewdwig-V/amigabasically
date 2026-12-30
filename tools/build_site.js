@@ -116,10 +116,12 @@ async function saveStates() {
   }
   fs.writeFileSync(page, html);
   const library = path.join(__dirname, '../web/library.json');
-  const examples = JSON.parse(fs.readFileSync(library)).flatMap(group => group.programs)
-    .flatMap(({ file, compiled }) => compiled ? [file, file.replace(/\.AMOS$/, '_C.AMOS')] : [file]);
-  for (const file of examples) // our own are in web/demos
-    fs.cpSync(path.join(file.startsWith('demos/') ? path.join(__dirname, '../web') : amos, file), path.join(dist, 'library', path.basename(file)), { errorOnExist: true, force: false });
+  const web = path.join(__dirname, '../web');
+  for (const { file } of JSON.parse(fs.readFileSync(library)).flatMap(group => group.programs)) { // our own are in web/demos
+    const compiled = path.basename(file).replace(/\.AMOS$/, '_C.AMOS');
+    for (const from of [path.join(file.startsWith('demos/') ? web : amos, file), path.join(web, 'compiled', compiled)])
+      fs.cpSync(from, path.join(dist, 'library', path.basename(from)), { errorOnExist: true, force: false });
+  }
   fs.copyFileSync(library, path.join(dist, 'library/index.json'));
   fs.cpSync(path.join(__dirname, '../web/licences'), path.join(dist, 'licences'), { recursive: true });
   for (const f of ['AMOS.txt', 'vAmigaWeb.txt']) fs.copyFileSync(path.join(licences, f), path.join(dist, 'licences', f));
