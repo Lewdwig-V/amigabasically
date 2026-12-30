@@ -21,7 +21,7 @@ function copyEmulator(to, commit) {
   // Lets our page show how much of the emulator has arrived.
   swap('start of head', /<head>/, `<head><script>window.fetch = (get => async (what, ...rest) => {
     const r = await get(what, ...rest);
-    return String(what).endsWith('vAmiga.wasm') ? parent.counted(r, 'emulator') : r;
+    return String(what).endsWith('vAmiga.wasm') ? parent.counted?.(r, 'emulator') ?? r : r; // an older page, still in a browser's cache, has no counter
   })(window.fetch);</script>`);
   // Our page is the whole interface, so the emulator's own menu stays hidden.
   swap('end of head', /<\/head>/, '<style>#navbar,#button_show_menu{display:none!important}</style></head>');

@@ -15,7 +15,7 @@
   #status { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 1rem; font-size: 1.1rem; text-align: center; }
   .ready #status, .ready #progress { display: none; }
   /* Like the memory meters in AMOS's toolbar. */
-  #progress { position: absolute; top: calc(50% + 1.5rem); left: 50%; width: min(20rem, 80%); height: 1rem; transform: translateX(-50%); box-sizing: border-box; appearance: none; border: 2px solid; border-color: #033 #0cc #0cc #033; background: #000; }
+  #progress { forced-color-adjust: none; position: absolute; top: calc(50% + 1.5rem); left: 50%; width: min(20rem, 80%); height: 1rem; transform: translateX(-50%); box-sizing: border-box; appearance: none; border: 2px solid; border-color: #033 #0cc #0cc #033; background: #000; }
   #progress::-webkit-progress-bar { background: #000; }
   #progress::-webkit-progress-value { background: #ef0000; }
   #progress::-moz-progress-bar { background: #ef0000; }
