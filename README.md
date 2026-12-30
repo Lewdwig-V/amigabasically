@@ -7,7 +7,7 @@ Your session is kept in the browser, so you can close the tab and carry on later
 "Examples and games" lists some of the programs that came with AMOS, and a link can open any program.
 Many games need a joystick: Ctrl+J makes the arrow keys and Space one, and back. While it is on, those keys do not work in the editor.
 On a phone or tablet the left half of the screen is the mouse or the joystick and the right half its buttons. There is no on-screen keyboard yet.
-The listing is not built yet.
+"Listing" (Ctrl+L) shows the program as text beside the screen, in the colours and font of AMOS's editor. You can scroll, select and copy it, but not edit it.
 
 ## Does AMOS Pro run on AROS? Yes, with a small patch (2026-12-29)
 
@@ -62,6 +62,18 @@ Then it puts the machine back as it was before. This takes about 6 seconds.
 - The file is named after the one you opened, or `Program.AMOS`.
 - AMOS may write the banks in another order than the original file. Their contents stay the same.
 - While the screen holds the mouse, press Ctrl+D, or Esc first to free the mouse for the button.
+
+## How the listing works
+
+Once a second, `web/listing.js` reads the program from the editor's buffer in the Amiga's memory and turns it into text the way AMOS does.
+The names of the instructions come from AMOS's own tables in that memory, extensions included.
+
+- It opens by itself in windows at least 1200 pixels wide, except on phones and tablets.
+- A line you type appears once the cursor leaves it, because AMOS stores it then.
+- Opening it with Ctrl+L puts the keyboard there, to scroll and copy. Ctrl+L again closes it and returns to AMOS.
+- Folded procedures are shown in full. Of locked ones only the first line is shown, as in AMOS.
+- The text is the same as AMOS's own "Save Ascii" for all 196 bundled programs, except that a note marks the two locked procedures. The last digit of a decimal number can differ in rare cases.
+- `web/amos.woff2` is the font AMOS draws with, AROS's Topaz. `tools/build_font.py` made it from AMOS's memory.
 
 ## How the session is kept
 

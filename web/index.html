@@ -5,9 +5,11 @@
 <title>AMOS Professional</title>
 <link rel="icon" href="emulator/img/favicon.ico">
 <style>
+  @font-face { font-family: 'AMOS editor'; src: url(amos.woff2); }
   html, body { height: 100%; margin: 0; }
   body { display: flex; flex-direction: column; background: #000; color: #9cc; font: 14px/1.5 system-ui, sans-serif; }
-  main { flex: 1; position: relative; min-height: 0; }
+  main { flex: 1; display: flex; position: relative; min-height: 0; }
+  #screen { flex: 1; position: relative; min-width: 0; min-height: 0; }
   iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }
   .ready iframe { visibility: visible; }
   #status { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 1rem; font-size: 1.1rem; text-align: center; }
@@ -21,6 +23,15 @@
   #note { color: #ff5; }
   #note:empty, #kept:empty { display: none; }
   a { color: #ff5; }
+  /* The colours and the font of AMOS's own editor. */
+  #listing { flex: 0 1 42rem; min-width: 0; max-width: 40%; min-height: 0; display: flex; flex-direction: column; border: solid #0cc; border-width: 0 2px; background: #006b6b; color: #dfdfdf; font: 16px/16px 'AMOS editor', monospace; }
+  #listing[hidden] { display: none; }
+  #listing header { display: flex; align-items: center; gap: 1ch; background: #009c9c; border: 2px solid; border-color: #0cc #033 #033 #0cc; color: #efef2b; }
+  #listing h2 { flex: 1; margin: 0; font: inherit; overflow: hidden; white-space: nowrap; }
+  #listing header button { flex: none; min-width: 28px; min-height: 24px; padding: 0; border: 0; border-right: 2px solid #033; background: none; color: #c00; font: inherit; cursor: pointer; }
+  #text { flex: 1; margin: 0; overflow: auto; tab-size: 1; font: inherit; scrollbar-color: #ef0000 #000; }
+  #text::selection { background: #dfdfdf; color: #006b6b; }
+  @media (orientation: portrait) { main { flex-direction: column; } #listing { flex: 1; max-width: none; border-width: 2px 0; } }
   @media (pointer: coarse) { button { min-height: 2.5rem; } button span { display: none; } }
   dialog { max-width: 44rem; background: #033; color: #9cc; border: 1px solid #9cc; }
   dialog::backdrop { background: #000a; }
@@ -28,8 +39,14 @@
   dialog ul { margin: 0; padding: 0; list-style: none; }
 </style>
 <main>
+  <div id="screen">
   <iframe id="amiga" title="AMOS Professional running on an emulated Amiga" allow="autoplay; gamepad; fullscreen"></iframe>
   <p id="status" role="status">Starting AMOS Professional…</p>
+  </div>
+  <section id="listing" aria-labelledby="listed" hidden>
+    <header><button id="hide" title="Hide the listing" aria-label="Hide the listing">X</button><h2 id="listed">Listing</h2></header>
+    <pre id="text" tabindex="0"></pre>
+  </section>
 </main>
 <footer>
   <button id="open" disabled>Open a program… <span>(Ctrl+O)</span></button>
@@ -37,6 +54,7 @@
   <button id="examples" disabled>Examples and games <span>(Ctrl+E)</span></button>
   <button id="run" disabled>Run <span>(F1)</span></button>
   <button id="joystick" aria-pressed="false" disabled>Joystick <span>(Ctrl+J)</span></button>
+  <button id="list" aria-pressed="false" aria-controls="listing" disabled>Listing <span>(Ctrl+L)</span></button>
   <button id="download" disabled>Download program <span>(Ctrl+D)</span></button>
   <button id="again" disabled>Start again</button>
   <p id="kept"></p>
@@ -49,6 +67,7 @@
 <noscript>This page needs JavaScript.</noscript>
 <script type="module">
 import { checkProgram, hasFile, insertProgram, readProgram } from './state.js';
+import { findTables, listingText, readBytes } from './listing.js';
 const $ = id => document.getElementById(id);
 const status = $('status'), frame = $('amiga');
 const touch = matchMedia('(pointer: coarse)').matches; // a phone or tablet
@@ -145,7 +164,7 @@ try {
   amiga.document.addEventListener('click', () => { titleBox.abort(); press(0x4C); }, { signal: titleBox.signal });
   const modifiers = ['Control', 'Shift', 'Alt', 'Meta'];
   let typed = false, name;
-  const setName = to => { name = to; document.title = `${name} · AMOS Professional`; };
+  const setName = to => { name = to; document.title = `${name} · AMOS Professional`; $('text').scrollTo(0, 0); };
   const joystick = () => amiga.port2 !== 'none';
   let link; // where the program came from, if it was a link
   if (start.version) { // the visitor's own session
@@ -162,7 +181,7 @@ try {
   // AMOS itself uses Ctrl with A, B, C, F, K, M, P, Q, S, U and Y.
   // On this page too, for when a button has the focus.
   for (const doc of [amiga.document, document]) doc.addEventListener('keydown', e => {
-    const button = e.ctrlKey && !e.shiftKey && { o: 'file', e: 'examples', j: 'joystick', d: 'download' }[e.key.toLowerCase()];
+    const button = e.ctrlKey && !e.shiftKey && { o: 'file', e: 'examples', j: 'joystick', l: 'list', d: 'download' }[e.key.toLowerCase()];
     if (!button) return;
     e.preventDefault();
     e.stopPropagation();
@@ -376,6 +395,44 @@ try {
     frame.focus();
   };
   $('joystick').disabled = false;
+  // The listing follows the program in AMOS's memory. AMOS stores a line there once the cursor leaves it.
+  const peek = at => amiga.Module._wasm_peek(at);
+  let tables, listed, searchAfter = 0;
+  function showListing() {
+    if ($('listing').hidden || document.hidden || frame.inert) return;
+    let bytes = readBytes(peek, tables);
+    if (!bytes && Date.now() > searchAfter) { // the first time, a state from another build, or no window open in AMOS
+      searchAfter = Date.now() + 10000; // it reads the whole memory
+      tables = findTables(peek) ?? tables;
+      bytes = readBytes(peek, tables);
+    }
+    if (!bytes) { listed = undefined; $('text').textContent = ''; return; }
+    if (bytes.length === listed?.length && bytes.every((b, i) => b === listed[i])) return;
+    listed = bytes;
+    let text;
+    try { text = listingText(bytes, peek, tables); }
+    catch (e) { text = 'This program cannot be listed.'; console.error(e); } // damaged; AMOS itself must go on
+    if (text !== $('text').textContent) $('text').textContent = text; // running a program changes bytes, not text
+  }
+  setInterval(showListing, 1000);
+  function toggleListing(on) {
+    $('listing').hidden = !on;
+    $('list').setAttribute('aria-pressed', on);
+    showListing();
+  }
+  $('list').onclick = e => {
+    toggleListing($('listing').hidden);
+    // The emulator never lets go of Tab, so opening by key is the way to scroll and copy without a mouse.
+    (e.detail || $('listing').hidden ? frame : $('text')).focus();
+  };
+  $('text').onkeydown = e => {
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'a') return;
+    e.preventDefault();
+    getSelection().selectAllChildren($('text')); // not the rest of the page
+  };
+  $('hide').onclick = $('list').onclick;
+  $('list').disabled = false;
+  if (!touch && matchMedia('(min-width: 1200px)').matches) toggleListing(true); // room for both
   $('examples').onclick = () => {
     amiga.document.exitPointerLock();
     if (!$('library').open) $('library').showModal();

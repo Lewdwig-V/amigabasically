@@ -88,7 +88,7 @@ async function saveStates() {
   const states = await saveStates();
   const commit = execFileSync('git', ['-C', site, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   copyEmulator(path.join(dist, 'emulator'), commit);
-  for (const f of ['index.html', 'state.js']) fs.copyFileSync(path.join(__dirname, '../web', f), path.join(dist, f));
+  for (const f of ['index.html', 'state.js', 'listing.js', 'amos.woff2']) fs.copyFileSync(path.join(__dirname, '../web', f), path.join(dist, f));
   // Not named .gz: some hosts would decompress it on the way, and the page does that itself.
   for (const name in states) fs.writeFileSync(path.join(dist, name), zlib.gzipSync(states[name], { level: 9 }));
   const library = path.join(__dirname, '../web/library.json');

@@ -85,7 +85,19 @@ const [dist, out, program] = process.argv.slice(2);
     assert(await ramHas(listing), 'Ctrl+O did not load the program');
     assert.equal(dialogs.length, 1, 'nothing was typed, so there is nothing to warn about');
 
+    const listed = text => page.waitForFunction(text => document.getElementById('text').textContent.includes(text), text, { timeout: 5000 });
+    await page.keyboard.press('Control+l');
+    await listed('Global MX,MY,BD(),PLYR'); // Quatro
+    await page.keyboard.press('Control+a');
+    assert(!(await page.evaluate(() => getSelection().toString())).includes('Licences'), 'Ctrl+A must select the listing only');
+    await page.focus('#amiga');
     await type(page, 'Rem KEPTMARK\n');
+    await listed('Rem KEPTMARK');
+    await shot('4b-listing');
+    await page.keyboard.press('Control+l');
+    await page.keyboard.press('Control+l');
+    await page.click('#hide');
+    assert(!await page.isVisible('#listing'));
     assert(await ramHas('KEPTMARK'));
     await page.waitForTimeout(4000); // kept 1 s after the last key
     assert.match(await page.textContent('#kept'), /is kept/);
