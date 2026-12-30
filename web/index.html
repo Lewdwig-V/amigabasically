@@ -883,7 +883,7 @@ try {
     showListing();
   }
   $('list').onclick = e => {
-    if (!e.detail && !$('listing').hidden && document.activeElement !== $('text')) { $('text').focus(); return; } // by key, first there
+    if (!e.isTrusted && !$('listing').hidden && document.activeElement !== $('text')) { $('text').focus(); return; } // Ctrl+L goes there first
     toggleListing($('listing').hidden);
     // The emulator never lets go of Tab, so opening by key is the way to scroll and copy without a mouse.
     (e.detail || $('listing').hidden ? frame : $('text')).focus();

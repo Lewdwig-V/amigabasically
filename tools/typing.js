@@ -213,6 +213,11 @@ const ON_DESKTOP = {
     const focus = () => page.evaluate(() => document.activeElement.id);
     await press(page, 'Control+l');
     assert.equal(await focus(), 'text');
+    await page.focus('#hide');
+    await press(page, 'Enter');
+    assert(!await page.isVisible('#listing'), 'Enter on its X closes the listing');
+    await press(page, 'Control+l');
+    assert.equal(await focus(), 'text');
     await press(page, 'Tab');
     assert.equal(await focus(), 'open');
     await page.click('#examples');
