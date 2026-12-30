@@ -127,6 +127,14 @@ const ON_DESKTOP = {
     await page.waitForTimeout(1500);
     assert.match(await page.textContent('#note'), /^Stopped/);
     assert((await page.textContent('#text')).length < PASTED.length * 1.5, 'Esc must stop it');
+    await press(page, 'Enter');
+    await page.evaluate(() => navigator.clipboard.writeText('x'.repeat(200000))); // not a program, but it must not block the keyboard
+    await press(page, 'Control+v');
+    await page.waitForTimeout(500);
+    await press(page, 'Escape');
+    await page.waitForTimeout(500);
+    await type(page, '\nRem FREE\n');
+    await page.waitForFunction(() => document.getElementById('text').textContent.includes('Rem FREE'), null, { timeout: 10000 });
   },
   async 'typing beside AMOS'(page) {
     await press(page, 'ArrowUp');

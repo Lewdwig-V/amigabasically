@@ -745,7 +745,7 @@ try {
     // AMOS's Tab indents the whole line, wherever the cursor is, and a Backspace would delete what was there before.
     text = typeable(text.replace(/\t/g, '   ').replace(/[\b]/g, ''));
     for (const [all, first, rest, last] of text.matchAll(/(.)(.+)(\n|.$)|[^]/g)) {
-      unsent.push(...[...all].map(c => KEYS[c]));
+      for (const c of all) unsent.push(KEYS[c]); // all in one call is too much for a huge line
       send(async () => {
         const at = machine;
         const press = async keys => { for (const c of keys) if (at === machine) await tap(KEYS[c], () => unsent.shift(), true); };
