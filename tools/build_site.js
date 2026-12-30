@@ -18,6 +18,11 @@ function copyEmulator(to, commit) {
   swap('analytics', /<script src=https:\/\/cloud\.umami\.is[^>]*><\/script>/);
   swap('service worker', /<script>!async function\(\)\{let e=await navigator\.serviceWorker\.register.*?<\/script>/);
   swap('redirect to vAmigaWeb for old browsers', /<script>try\{function supportsExnref.*?<\/script>/);
+  // Lets our page show how much of the emulator has arrived.
+  swap('start of head', /<head>/, `<head><script>window.fetch = (get => async (what, ...rest) => {
+    const r = await get(what, ...rest);
+    return String(what).endsWith('vAmiga.wasm') ? parent.counted?.(r, 'emulator') ?? r : r; // an older page, still in a browser's cache, has no counter
+  })(window.fetch);</script>`);
   // Our page is the whole interface, so the emulator's own menu stays hidden.
   swap('end of head', /<\/head>/, '<style>#navbar,#button_show_menu{display:none!important}</style></head>');
   fs.writeFileSync(path.join(to, 'index.html'), html);
@@ -96,6 +101,11 @@ async function saveStates() {
   for (const f of ['index.html', 'state.js', 'listing.js', 'amos.woff2']) fs.copyFileSync(path.join(__dirname, '../web', f), path.join(dist, f));
   // Not named .gz: some hosts would decompress it on the way, and the page does that itself.
   for (const name in states) fs.writeFileSync(path.join(dist, name), zlib.gzipSync(states[name], { level: 9 }));
+  const page = path.join(dist, 'index.html'), sizes = { state: 'state.bin', emulator: 'emulator/vAmiga.wasm' };
+  fs.writeFileSync(page, Object.entries(sizes).reduce((html, [part, file]) => {
+    assert(html.includes(`data-${part}="`), 'the progress bar needs the size of ' + file);
+    return html.replace(new RegExp(`data-${part}="\\d+"`), `data-${part}="${fs.statSync(path.join(dist, file)).size}"`);
+  }, fs.readFileSync(page, 'utf8')));
   const library = path.join(__dirname, '../web/library.json');
   for (const { file } of JSON.parse(fs.readFileSync(library)).flatMap(group => group.programs))
     fs.cpSync(path.join(amos, file), path.join(dist, 'library', path.basename(file)), { errorOnExist: true, force: false });

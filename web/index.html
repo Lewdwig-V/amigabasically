@@ -13,7 +13,12 @@
   iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }
   .ready iframe { visibility: visible; }
   #status { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 1rem; font-size: 1.1rem; text-align: center; }
-  .ready #status { display: none; }
+  .ready #status, .ready #progress { display: none; }
+  /* Like the memory meters in AMOS's toolbar. */
+  #progress { forced-color-adjust: none; position: absolute; top: calc(50% + 1.5rem); left: 50%; width: min(20rem, 80%); height: 1rem; transform: translateX(-50%); box-sizing: border-box; appearance: none; border: 2px solid; border-color: #033 #0cc #0cc #033; background: #000; }
+  #progress::-webkit-progress-bar { background: #000; }
+  #progress::-webkit-progress-value { background: #ef0000; }
+  #progress::-moz-progress-bar { background: #ef0000; }
   .ready.busy iframe { visibility: hidden; }
   .ready.busy #status { display: grid; }
   .dropping main::after { content: 'Drop your .AMOS program here'; position: absolute; inset: 0; display: grid; place-content: center; background: #033d; color: #ff5; font-size: 1.5rem; pointer-events: none; }
@@ -24,15 +29,28 @@
   #note:empty, #kept:empty { display: none; }
   a { color: #ff5; }
   /* The colours and the font of AMOS's own editor. */
-  #listing { flex: 0 1 42rem; min-width: 0; max-width: 40%; min-height: 0; display: flex; flex-direction: column; border: solid #0cc; border-width: 0 2px; background: #006b6b; color: #dfdfdf; font: 16px/16px 'AMOS editor', monospace; }
+  #listing { flex: 0 1 42rem; min-width: 0; max-width: 40%; min-height: 0; display: flex; flex-direction: column; border: solid #000; border-width: 0 2px; background: #006b6b; color: #dfdfdf; font: 16px/16px 'AMOS editor', monospace; }
   #listing[hidden] { display: none; }
-  #listing header { display: flex; align-items: center; gap: 1ch; background: #009c9c; border: 2px solid; border-color: #0cc #033 #033 #0cc; color: #efef2b; }
-  #listing h2 { flex: 1; margin: 0; font: inherit; overflow: hidden; white-space: nowrap; }
-  #listing header button { flex: none; min-width: 28px; min-height: 24px; padding: 0; border: 0; border-right: 2px solid #033; background: none; color: #c00; font: inherit; cursor: pointer; }
-  #text { flex: 1; margin: 0; overflow: auto; tab-size: 1; font: inherit; scrollbar-color: #ef0000 #000; }
+  /* Sizes and colours as in AMOS's editor, whose dots are 1 px wide and 2 px high in this font: raised boxes on black, with a glint in the corner. */
+  #listing header { display: flex; gap: 2px; padding: 2px 0; background: #000; }
+  #listing header > * { position: relative; box-sizing: border-box; min-height: 24px; margin: 0; border: 2px solid; border-color: #00cece #006b6b #006b6b #00cece; border-radius: 0; background: #009c9c; font: inherit; line-height: 20px; }
+  #listing header > ::before { content: ''; position: absolute; top: 0; left: 0; width: 2px; height: 2px; background: #dfdfdf; }
+  #listing h2 { flex: 1; display: flex; align-items: center; padding: 0 1ch; color: #efef2b; overflow: hidden; white-space: nowrap; }
+  #listing header button { flex: none; width: 28px; padding: 0; background: #009c9c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='16' viewBox='0 0 13 8' preserveAspectRatio='none' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h6v1h1v-1h6v1h-1v1h-1v1h-1v2h1v1h1v1h1v1h-6v-1h-1v1h-6v-1h1v-1h1v-1h1v-2h-1v-1h-1v-1h-1z'/%3E%3Cpath fill='%23ef0000' d='M3 1h2v1h1v1h1v-1h1v-1h2v1h-1v1h-1v2h1v1h1v1h-2v-1h-1v-1h-1v1h-1v1h-2v-1h1v-1h1v-2h-1v-1h-1z'/%3E%3C/svg%3E") 5px 50% no-repeat; cursor: pointer; } /* AMOS's X, dot by dot */
+  #text { flex: 1; margin: 0; padding: 6px 8px; overflow: auto scroll; tab-size: 1; font: inherit; }
+  /* A black slot in a raised frame. Firefox cannot draw the frame, so there it is only red on black. */
+  @supports not selector(::-webkit-scrollbar) { #text { scrollbar-color: #ef0000 #000; } }
+  #text::-webkit-scrollbar { width: 16px; height: 16px; background: #00cece linear-gradient(#dfdfdf 0 0) 1px 0 / 2px 2px no-repeat; }
+  #text::-webkit-scrollbar-track { --slot: #000 1px, #00cece 1px 3px, #009c9c 3px 5px, #006b6b 5px 6px, #000 6px 11px, #00cece 11px 12px, #009c9c 12px 14px, #006b6b 14px; }
+  #text::-webkit-scrollbar-track:vertical { margin: 2px 0; background: linear-gradient(to right, var(--slot)); }
+  #text::-webkit-scrollbar-track:horizontal { margin: 0 2px; background: linear-gradient(var(--slot)); }
+  #text::-webkit-scrollbar-thumb { border: solid transparent; background: #ef0000 content-box; }
+  #text::-webkit-scrollbar-thumb:vertical { min-height: 16px; border-width: 0 5px 0 6px; }
+  #text::-webkit-scrollbar-thumb:horizontal { min-width: 16px; border-width: 6px 0 5px; }
+  #text::-webkit-scrollbar-corner { background: #006b6b; }
   #text::selection { background: #dfdfdf; color: #006b6b; }
   @media (orientation: portrait) { main { flex-direction: column; } #listing { flex: 1; max-width: none; border-width: 2px 0; } }
-  @media (pointer: coarse) { button { min-height: 2.5rem; } button span { display: none; } }
+  @media (pointer: coarse) { button, #listing header > * { min-height: 2.5rem; } button span { display: none; } }
   dialog { max-width: 44rem; background: #033; color: #9cc; border: 1px solid #9cc; }
   dialog::backdrop { background: #000a; }
   dialog h2 { margin: 1rem 0 .3rem; font-size: 1rem; }
@@ -41,10 +59,12 @@
 <main>
   <div id="screen">
   <iframe id="amiga" title="AMOS Professional running on an emulated Amiga" allow="autoplay; gamepad; fullscreen"></iframe>
-  <p id="status" role="status">Starting AMOS Professional…</p>
+  <p id="status" role="status">Loading AMOS Professional…</p>
+  <!-- One part for each of the two big downloads. The build puts their sizes here, because a host that compresses them hides them. -->
+  <progress id="progress" max="2" value="0" data-state="2600000" data-emulator="11500000" aria-label="Loading"></progress>
   </div>
   <section id="listing" aria-labelledby="listed" hidden>
-    <header><button id="hide" title="Hide the listing" aria-label="Hide the listing">X</button><h2 id="listed">Listing</h2></header>
+    <header><button id="hide" title="Hide the listing" aria-label="Hide the listing"></button><h2 id="listed">Listing</h2></header>
     <pre id="text" tabindex="0"></pre>
   </section>
 </main>
@@ -72,10 +92,26 @@ const $ = id => document.getElementById(id);
 const status = $('status'), frame = $('amiga');
 const touch = matchMedia('(pointer: coarse)').matches; // a phone or tablet
 
+// Moves the progress bar while a response arrives. It reads a copy: the browser only caches the compiled emulator with the original.
+const arrived = { state: 0, emulator: 0 };
+function progress(part, bytes) {
+  arrived[part] += bytes;
+  const bar = $('progress');
+  bar.value = Object.keys(arrived).reduce((sum, p) => sum + Math.min(1, arrived[p] / bar.dataset[p]), 0);
+  if (bar.value >= 2 && !bar.hidden && !document.body.classList.contains('ready')) status.textContent = 'Starting AMOS Professional…';
+}
+window.counted = (r, part) => {
+  if (r.ok) (async () => {
+    const reader = r.clone().body.getReader();
+    for (let chunk; !(chunk = await reader.read()).done;) progress(part, chunk.value.length);
+  })().catch(console.error);
+  return r;
+};
+
 async function download(name) {
   const r = await fetch(name);
   if (!r.ok) throw new Error(`Could not download AMOS (${r.status}). Please try again.`);
-  return unzip(r);
+  return unzip(name === 'state.bin' ? counted(r, 'state') : r);
 }
 const unzip = async r => new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 
@@ -110,7 +146,10 @@ try {
     throw new Error('This browser is too old to run the emulator. Please update it.');
 
   const newSession = async () => ({ bytes: await download('state.bin') });
-  const firstState = readSession().then(kept => kept ?? newSession());
+  const firstState = readSession().then(kept => {
+    if (kept) progress('state', Infinity); // nothing to download
+    return kept ?? newSession();
+  });
   const emulator = new Promise((resolve, reject) => {
     frame.onload = () => {
       const deadline = Date.now() + 60000;
@@ -470,6 +509,7 @@ try {
     $('examples').disabled = false;
   } catch (e) { console.error(e); } // AMOS works without the library
 } catch (e) {
+  $('progress').hidden = true;
   status.textContent = e.message;
   console.error(e);
 }
