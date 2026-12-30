@@ -188,6 +188,19 @@ const ON_DESKTOP = {
     assert(!await running(), 'Ctrl+C must stop it');
     await play('Quatro');
     assert.equal(await joystick(), 'false');
+    const amiga = page.frame({ url: /emulator/ });
+    await amiga.evaluate(() => {
+      const press = Module._wasm_key;
+      window.runs = 0;
+      Module._wasm_key = (key, on) => { if (key === 0x50 && on) runs++; press(key, on); };
+    });
+    await page.evaluate(() => { // the second one only to read, while the first is still loading
+      document.querySelector('[aria-label="Play Starfield"]').click();
+      setTimeout(() => document.querySelector('#library a[href$="AMAL_1.AMOS"]').click(), 700);
+    });
+    await page.waitForFunction(() => document.title.startsWith('AMAL_1'));
+    await page.waitForTimeout(4000);
+    assert.equal(await amiga.evaluate(() => runs), 0, 'F1 must not reach a program that was opened to read');
   },
   async 'leaving AMOS by key, and Mute'(page) {
     const focus = () => page.evaluate(() => document.activeElement.id);

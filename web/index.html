@@ -493,7 +493,7 @@ try {
     send(async () => {
       for (let tries = 0; tries < 100 && at === machine && !(fromAmos(readBytes)?.[0]); tries++) await run(0.2, false);
       await run(0.5, false);
-      await tap([0x50]); // F1
+      if (at === machine) await tap([0x50]); // F1, unless another program was opened in the meantime
     });
     amiga.connect_audio_processor().catch(console.error);
   }
