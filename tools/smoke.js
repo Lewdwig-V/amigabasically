@@ -94,6 +94,12 @@ const [dist, out, program] = process.argv.slice(2);
     await page.focus('#amiga');
     await type(page, 'Rem KEPTMARK\n');
     await listed('Rem KEPTMARK');
+    await page.focus('#typing'); // what a phone's keyboard types into
+    await page.keyboard.insertText('Rem “PHONE” ');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Enter');
+    await listed('Rem "PHONE"');
+    await page.focus('#amiga');
     await shot('4b-listing');
     await page.keyboard.press('Control+l');
     await page.keyboard.press('Control+l');
@@ -148,6 +154,11 @@ const [dist, out, program] = process.argv.slice(2);
     await page.keyboard.up('ArrowLeft');
     assert.equal(await amiga.evaluate(() => port_state['2x']), 'RELEASE_X');
     await page.keyboard.press('Control+j');
+    await amiga.evaluate(() => {
+      const pad = { connected: true, index: 1, axes: [1, 0], buttons: [{ pressed: true }], timestamp: 1 };
+      Object.defineProperty(navigator, 'getGamepads', { value: () => [{ ...pad, index: 0, axes: [0, 0], buttons: [{ pressed: false }] }, pad] });
+    });
+    await amiga.waitForFunction(() => port_state['2x'] === 'PULL_RIGHT' && port_state['2fire'] === 'PRESS_FIRE', null, { timeout: 3000 });
     await page.waitForTimeout(2500);
 
     await reload(() => page.click('#again'));
