@@ -772,18 +772,23 @@ try {
     for (const { title, programs } of groups) {
       const heading = document.createElement('h2'), list = document.createElement('ul');
       heading.textContent = title;
-      for (const { file, name, about } of programs) {
-        const item = document.createElement('li'), a = document.createElement('a');
-        const address = `library/${file.split('/').pop()}`;
-        a.textContent = name;
-        a.href = addressOf(address);
-        a.onclick = e => {
-          if (e.ctrlKey || e.metaKey || e.shiftKey) return; // a new tab
-          e.preventDefault();
-          $('library').close();
-          openLink(address);
+      for (const { file, name, about, compiled } of programs) {
+        const item = document.createElement('li'), address = `library/${file.split('/').pop()}`;
+        const link = (text, address) => {
+          const a = document.createElement('a');
+          a.textContent = text;
+          a.href = addressOf(address);
+          a.onclick = e => {
+            if (e.ctrlKey || e.metaKey || e.shiftKey) return; // a new tab
+            e.preventDefault();
+            $('library').close();
+            openLink(address);
+          };
+          return a;
         };
-        item.append(a, ` ${about}`);
+        item.append(link(name, address), ` ${about}`);
+        // Faster, but without a listing to read.
+        if (compiled) item.append(' ', link('Compiled', address.replace(/\.AMOS$/, '_C.AMOS')));
         list.append(item);
       }
       $('library').append(heading, list);
