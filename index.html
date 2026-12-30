@@ -8,7 +8,7 @@
   @font-face { font-family: 'AMOS editor'; src: url(amos.woff2); }
   html, body { height: 100%; margin: 0; }
   body { display: flex; flex-direction: column; background: #000; color: #9cc; font: 14px/1.5 system-ui, sans-serif; }
-  main { flex: 1; display: flex; position: relative; min-height: 0; }
+  main { flex: 1; display: flex; justify-content: center; position: relative; min-height: 0; container-type: size; }
   #screen { flex: 1; position: relative; min-width: 0; min-height: 0; }
   iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }
   .ready iframe { visibility: visible; }
@@ -55,6 +55,8 @@
   #text::-webkit-scrollbar-thumb:horizontal { min-width: 16px; border-width: 6px 0 5px; }
   #text::-webkit-scrollbar-corner { background: #006b6b; }
   #text::selection { background: #dfdfdf; color: #006b6b; }
+  /* AMOS's picture is 1.296 times as wide as high. Any more room would be a black gap before the listing. */
+  @media (orientation: landscape) { #screen:has(~ #listing:not([hidden])) { max-width: 130cqh; } }
   @media (orientation: portrait) { main { flex-direction: column; } #listing { flex: 1; max-width: none; border-width: 2px 0; } }
   @media (pointer: coarse) { button, #listing header > * { min-height: 2.5rem; } button span { display: none; } }
   dialog { max-width: 44rem; background: #033; color: #9cc; border: 1px solid #9cc; }
@@ -68,7 +70,7 @@
   <button id="guru" hidden><b>Software Failure.&nbsp; Press left mouse button to continue.<br>Guru Meditation #414D4F53.50524F21</b></button>
   <p id="status" role="status">Loading AMOS Professional…</p>
   <!-- One part for each of the two big downloads. The build puts their sizes here, because a host that compresses them hides them. -->
-  <progress id="progress" max="2" value="0" data-state="2572655" data-emulator="11534224" aria-label="Loading"></progress>
+  <progress id="progress" max="2" value="0" data-state="2572664" data-emulator="11534224" aria-label="Loading"></progress>
   </div>
   <section id="listing" aria-labelledby="listed" hidden>
     <header><button id="hide" title="Hide the listing" aria-label="Hide the listing"></button><h2 id="listed">Listing</h2></header>
@@ -81,6 +83,7 @@
   <button id="examples" disabled>Examples and games <span>(Ctrl+E)</span></button>
   <button id="run" disabled>Run <span>(F1)</span></button>
   <button id="joystick" aria-pressed="false" disabled>Joystick <span>(Ctrl+J)</span></button>
+  <button id="faster" aria-pressed="false" disabled>Faster Amiga <span>(Ctrl+G)</span></button>
   <button id="list" aria-pressed="false" aria-controls="listing" disabled>Listing <span>(Ctrl+L)</span></button>
   <button id="download" disabled>Download program <span>(Ctrl+D)</span></button>
   <button id="again" disabled>Start again</button>
@@ -215,9 +218,16 @@ try {
   let typed = false, name;
   const setName = to => { name = to; document.title = `${name} · AMOS Professional`; $('text').scrollTo(0, 0); };
   const joystick = () => amiga.port2 !== 'none';
+  // The machine itself knows its speed, so a kept session does too. 28 MHz is about an Amiga 3000; 0 is the usual 7 MHz.
+  const isFast = () => amiga.wasm_get_config_item('CPU.OVERCLOCKING') > 0;
+  function setFast(on) {
+    amiga.wasm_configure('CPU_OVERCLOCKING', on ? '4' : '0');
+    $('faster').setAttribute('aria-pressed', on);
+  }
+  $('faster').setAttribute('aria-pressed', isFast());
   let link; // where the program came from, if it was a link
   if (start.version) { // the visitor's own session
-    titleBox.abort();
+    if (start.typed || start.name) titleBox.abort(); // otherwise the box may still be open
     ({ typed, link } = start);
     if (start.name) setName(start.name);
   }
@@ -230,7 +240,7 @@ try {
   // AMOS itself uses Ctrl with A, B, C, F, K, M, P, Q, S, U and Y.
   // On this page too, for when a button has the focus.
   for (const doc of [amiga.document, document]) doc.addEventListener('keydown', e => {
-    const button = e.ctrlKey && !e.shiftKey && { o: 'file', e: 'examples', j: 'joystick', l: 'list', d: 'download' }[e.key.toLowerCase()];
+    const button = e.ctrlKey && !e.shiftKey && { o: 'file', e: 'examples', j: 'joystick', g: 'faster', l: 'list', d: 'download' }[e.key.toLowerCase()];
     if (!button) return;
     e.preventDefault();
     e.stopPropagation();
@@ -311,7 +321,9 @@ try {
       // Asked last, so that nothing typed during the download is lost unasked.
       if (typed && !confirm(`Open ${file.name}? What you typed in AMOS will be lost.`)) { showLink(); return; }
       titleBox.abort();
+      const fast = isFast();
       restore(state); // AMOS as it was with Program.AMOS typed into its Load box
+      setFast(fast);
       press(0x44); // Return
       typed = false;
       setName(file.name);
@@ -444,6 +456,15 @@ try {
     frame.focus();
   };
   $('joystick').disabled = false;
+  $('faster').onclick = () => {
+    if (frame.inert) return; // the machine is put back after AMOS has saved
+    const on = !isFast();
+    setFast(on);
+    $('note').textContent = on ? 'Four times the usual speed: smoother for big games, too fast for some others.' : '';
+    keepSoon();
+    frame.focus();
+  };
+  $('faster').disabled = false;
   // The listing follows the program in AMOS's memory. AMOS stores a line there once the cursor leaves it.
   const peek = at => amiga.Module._wasm_peek(at);
   let tables, listed, searchAfter = 0;
