@@ -12,6 +12,12 @@
   #screen { flex: 1; position: relative; min-width: 0; min-height: 0; }
   iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; visibility: hidden; }
   .ready iframe { visibility: visible; }
+  /* What the Amiga showed when it crashed. Here it only stands in for the Workbench, which AROS's ROM does not have. */
+  #guru { position: absolute; inset: 0; display: flex; align-items: flex-start; width: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; background: #000; color: #f00; font: 16px/2 'AMOS editor', monospace; cursor: pointer; }
+  #guru[hidden] { display: none; }
+  #guru b { flex: 1; padding: .5rem; border: 6px solid; font-weight: normal; animation: guru 1.4s steps(1) infinite; }
+  @keyframes guru { 50% { border-color: #000; } }
+  @media (prefers-reduced-motion: reduce) { #guru b { animation: none; } }
   #status { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 1rem; font-size: 1.1rem; text-align: center; }
   .ready #status, .ready #progress { display: none; }
   /* Like the memory meters in AMOS's toolbar. */
@@ -59,6 +65,7 @@
 <main>
   <div id="screen">
   <iframe id="amiga" title="AMOS Professional running on an emulated Amiga" allow="autoplay; gamepad; fullscreen"></iframe>
+  <button id="guru" hidden><b>Software Failure.&nbsp; Press left mouse button to continue.<br>Guru Meditation #414D4F53.50524F21</b></button>
   <p id="status" role="status">Loading AMOS Professional…</p>
   <!-- One part for each of the two big downloads. The build puts their sizes here, because a host that compresses them hides them. -->
   <progress id="progress" max="2" value="0" data-state="2600000" data-emulator="11500000" aria-label="Loading"></progress>
@@ -87,15 +94,17 @@
 <noscript>This page needs JavaScript.</noscript>
 <script type="module">
 import { checkProgram, hasFile, insertProgram, readProgram } from './state.js';
-import { findTables, listingText, readBytes } from './listing.js';
+import { findTables, listingText, readBytes, workbenchShows } from './listing.js';
 const $ = id => document.getElementById(id);
 const status = $('status'), frame = $('amiga');
 const touch = matchMedia('(pointer: coarse)').matches; // a phone or tablet
 
 // Moves the progress bar while a response arrives. It reads a copy: the browser only caches the compiled emulator with the original.
 const arrived = { state: 0, emulator: 0 };
+let lastArrival = 0;
 function progress(part, bytes) {
   arrived[part] += bytes;
+  lastArrival = Date.now();
   const bar = $('progress');
   bar.value = Object.keys(arrived).reduce((sum, p) => sum + Math.min(1, arrived[p] / bar.dataset[p]), 0);
   if (bar.value >= 2 && !bar.hidden && !document.body.classList.contains('ready')) status.textContent = 'Starting AMOS Professional…';
@@ -152,11 +161,12 @@ try {
   });
   const emulator = new Promise((resolve, reject) => {
     frame.onload = () => {
-      const deadline = Date.now() + 60000;
+      const loaded = Date.now();
       const poll = setInterval(() => {
         const w = frame.contentWindow;
         if (w.emulatorReady) { clearInterval(poll); resolve(w); }
-        else if (Date.now() > deadline) { clearInterval(poll); reject(new Error('The emulator did not start. Please reload the page.')); }
+        // A slow download may take as long as it needs, but not stand still for a minute.
+        else if (Date.now() - Math.max(loaded, lastArrival) > 60000) { clearInterval(poll); reject(new Error('The emulator did not start. Please reload the page.')); }
       }, 50);
     };
   });
@@ -437,14 +447,17 @@ try {
   // The listing follows the program in AMOS's memory. AMOS stores a line there once the cursor leaves it.
   const peek = at => amiga.Module._wasm_peek(at);
   let tables, listed, searchAfter = 0;
+  function fromAmos(read) {
+    const found = read(peek, tables);
+    if (found !== undefined || Date.now() < searchAfter) return found;
+    // The first time, a state from another build, or no window open in AMOS.
+    searchAfter = Date.now() + 10000; // it reads the whole memory
+    tables = findTables(peek) ?? tables;
+    return read(peek, tables);
+  }
   function showListing() {
     if ($('listing').hidden || document.hidden || frame.inert) return;
-    let bytes = readBytes(peek, tables);
-    if (!bytes && Date.now() > searchAfter) { // the first time, a state from another build, or no window open in AMOS
-      searchAfter = Date.now() + 10000; // it reads the whole memory
-      tables = findTables(peek) ?? tables;
-      bytes = readBytes(peek, tables);
-    }
+    const bytes = fromAmos(readBytes);
     if (!bytes) { listed = undefined; $('text').textContent = ''; return; }
     if (bytes.length === listed?.length && bytes.every((b, i) => b === listed[i])) return;
     listed = bytes;
@@ -454,6 +467,29 @@ try {
     if (text !== $('text').textContent) $('text').textContent = text; // running a program changes bytes, not text
   }
   setInterval(showListing, 1000);
+  // AMOS's WB button leads to an empty grey screen, because there is no Workbench. A Guru Meditation leads back.
+  // 0x414D4F53 and 0x50524F21 spell AMOS and PRO!
+  const guru = $('guru');
+  setInterval(() => {
+    if (document.hidden || frame.inert) return;
+    const show = fromAmos(workbenchShows) === true;
+    if (show !== guru.hidden) return;
+    const focused = document.activeElement === (show ? frame : guru);
+    guru.hidden = !show;
+    if (show) amiga.document.exitPointerLock?.(); // the emulator may hold the mouse
+    if (focused) (show ? guru : frame).focus();
+  }, 200);
+  let leaving = false;
+  guru.onclick = () => {
+    guru.focus(); // Safari does not do this on a click, and the focus goes from here to AMOS
+    if (leaving) return; // a second press would go back to the Workbench
+    leaving = true;
+    // Left Amiga and A switch between AMOS and the Workbench.
+    const keys = [[0x66, 1], [0x20, 1], [0x20, 0], [0x66, 0]];
+    keys.forEach(([key, down], i) => setTimeout(() => amiga.Module._wasm_key(key, down), i * 80));
+    setTimeout(() => { leaving = false; }, 1000);
+    keepSoon();
+  };
   function toggleListing(on) {
     $('listing').hidden = !on;
     $('list').setAttribute('aria-pressed', on);

@@ -5,6 +5,8 @@ const MEMORY = 0x400000;
 const REM = 0x64A, PROCEDURE = 0x376, EXTENSION = 0x4E;
 // From the pointer to AMOS's token table to the pointer to the editor's current window (AdTokens and Edt_Current in +Equ.s).
 const TO_WINDOW = 0xB96;
+// And to the byte that says whether AMOS's screens are in front, with one after it that is set during the switch (T_AMOSHere).
+const TO_IN_FRONT = -174;
 const OPERATORS = { // Dtk_Operateurs
   0xFF3E: ' xor ', 0xFF4C: ' or ', 0xFF58: ' and ', 0xFF66: '<>', 0xFF70: '><', 0xFF7A: '<=', 0xFF84: '=<', 0xFF8E: '>=', 0xFF98: '=>',
   0xFFA2: '=', 0xFFAC: '<', 0xFFB6: '>', 0xFFC0: '+', 0xFFCA: '-', 0xFFD4: ' mod ', 0xFFE2: '*', 0xFFEC: '/', 0xFFF6: '^',
@@ -42,6 +44,12 @@ export function findTables(peek) {
 export function readBytes(peek, tables) {
   const found = tables !== undefined && listingAt(reader(peek), tables);
   return found ? Uint8Array.from({ length: found.end - found.start }, (_, i) => peek(found.start + i)) : undefined;
+}
+
+// Whether AMOS has gone to the back and shows the Workbench, or undefined if AMOS is not at `tables` any more.
+export function workbenchShows(peek, tables) {
+  const memory = reader(peek);
+  if (tables !== undefined && listingAt(memory, tables)) return memory.word(tables + TO_IN_FRONT) === 0;
 }
 
 // AMOS capitalises each word, but not after a space at the start.
