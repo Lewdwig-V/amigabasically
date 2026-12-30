@@ -156,6 +156,13 @@ async function withFinger({ page, amiga, spot, ran, pointer, shot }) {
   await touch('touchStart', NOWHERE);
   await page.evaluate(() => document.getElementById('joystick').click());
   await touch('touchEnd');
+  const hint = () => page.locator('#halves').evaluate(e => Number(getComputedStyle(e).opacity));
+  assert(await hint() > 0.9, 'the joystick does not show which half does what');
+  await shot();
+  const [x, y] = await spot(PROJECT);
+  assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).id, [x, y]), 'amiga', 'the hint is in the way of the finger');
+  await page.waitForTimeout(4000);
+  assert.equal(await hint(), 0, 'the hint does not go away');
   await page.evaluate(() => document.getElementById('joystick').click());
   await tap(EDITOR);
   assert((await pointer()).every((v, i) => Math.abs(v - EDITOR[i]) <= 2), 'taps do nothing after switching to the joystick and back');
