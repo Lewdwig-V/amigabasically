@@ -163,6 +163,8 @@ const [dist, out, program] = process.argv.slice(2);
 
     // A compiled example, which plays a tune once it has drawn its logo.
     await page.keyboard.press('Control+e');
+    assert.deepEqual(await page.$$eval('#library a[href*="Syntax_Terror"]', links => links.map(a => `${a.textContent} ${a.href.split('/').pop()}`)),
+      ['Syntax Terror Syntax_Terror_C.AMOS', 'Source Syntax_Terror.AMOS']);
     await page.click('#library a[href$="Syntax_Terror_C.AMOS"]');
     await page.waitForFunction(() => document.title.startsWith('Syntax_Terror_C.AMOS'));
     await page.waitForTimeout(4000);

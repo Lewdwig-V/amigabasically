@@ -58,7 +58,7 @@ The page then restores the state and presses Return.
 - The page asks first if it would replace something you typed.
 - Reloading, or following the same link again, returns to your session. Choosing the program under "Examples and games" opens it afresh.
 - `web/library.json` lists the examples. `tools/build_site.js` copies them from the AMOS repository, and our own from `web/demos`. The pictures and music of AMOS's examples are already on the emulated disk.
-- `"compiled": true` there adds a second link, to the file with `_C` in its name.
+- With `"compiled": true` there, the name opens the compiled file, which has `_C` in its name, and "Source" opens the program itself.
 
 ## How downloading works
 
@@ -90,6 +90,7 @@ AMOS's own compiler makes the `_C` files. It is a command-line program, and `vam
       LIBS=AMOSPro:APSystem/ CONFIG=AMOSPro:AMOSPro_Compiler_Config TEMP=ram:
 
 - `TYPE=3` makes a program that still loads and runs in AMOS, but its listing is one locked procedure.
+- Interpreted, the intros are choppy, so the list opens the compiled ones.
 - Compiling makes calculations faster, not drawing. AROS draws slanted lines without the blitter, about 65 ms for a long one, so `Wait_Vbl` keeps its pictures.
 - All the examples from the AMOS repository compile too, but nobody has checked how those run.
 
